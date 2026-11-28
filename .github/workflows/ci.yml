@@ -1,0 +1,65 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Load fixture and dbt build
+    runs-on: ubuntu-24.04
+    services:
+      # A throwaway database that exists only for this job. CI uses no secrets
+      # and no other connection, so it can never reach a live database.
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: ci
+          POSTGRES_PASSWORD: ci
+          POSTGRES_DB: olist_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U ci -d olist_ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      PGHOST: localhost
+      PGPORT: "5432"
+      PGUSER: ci
+      PGPASSWORD: ci
+      PGDATABASE: olist_ci
+      DATABASE_URL: postgresql://ci:ci@localhost:5432/olist_ci
+      DATA_DIR: data/fixture
+      DO_NOT_TRACK: "1"
+      # The fixture holds the first 300 orders by order_id and their 331 items.
+      FIXTURE_ORDERS: "300"
+      FIXTURE_ORDER_ITEMS: "331"
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+          cache: pip
+      - name: Install Python dependencies
+        run: pip install -r requirements.txt
+      - name: Create the source schema
+        run: psql -v ON_ERROR_STOP=1 -f schema.sql
+      - name: Load the fixture
+        # The loader warns that the fixture's checksums differ from the full
+        # files' recorded values; that is expected for the fixture.
+        run: python src/ingest_data.py --limit "$FIXTURE_ORDERS"
+      - name: Check the dbt connection
+        run: dbt debug --project-dir dbt_project --profiles-dir dbt_project
+      - name: Build models and run tests
+        run: >-
+          dbt build --project-dir dbt_project --profiles-dir dbt_project
+          --vars "{expected_fact_rows: $FIXTURE_ORDER_ITEMS}"
+      - name: Generate dbt docs
+        run: dbt docs generate --project-dir dbt_project --profiles-dir dbt_project

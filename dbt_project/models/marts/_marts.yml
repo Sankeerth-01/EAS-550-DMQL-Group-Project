@@ -1,0 +1,80 @@
+version: 2
+
+models:
+  - name: fct_order_items
+    description: >
+      Fact table. Grain: one row per order item, identified by
+      (order_id, order_item_id). Measures: price, freight_value and
+      item_total_value, all additive across every dimension. Join paths:
+      customer_id to dim_customers, product_id to dim_products, seller_id to
+      dim_sellers, purchase_date_key to dim_date. Orders without items have no
+      row here.
+    columns:
+      - name: order_item_key
+        description: Surrogate text key, order_id and order_item_id joined by a hyphen.
+      - name: order_id
+        description: Order the item belongs to. Degenerate dimension; there is no order table in the star.
+      - name: order_item_id
+        description: Position of the item in its order, 1 to n.
+      - name: customer_id
+        description: Buyer of the order. Joins to dim_customers.
+      - name: product_id
+        description: Product sold. Joins to dim_products.
+      - name: seller_id
+        description: Seller who fulfilled the item. Joins to dim_sellers.
+      - name: purchase_date_key
+        description: Purchase date of the order as YYYYMMDD. Joins to dim_date.
+      - name: order_status
+        description: Status of the order at extraction time, repeated on each of its items.
+      - name: price
+        description: Item price in BRL.
+      - name: freight_value
+        description: Freight charged for the item in BRL. Zero for free shipping.
+      - name: item_total_value
+        description: price plus freight_value.
+
+  - name: dim_customers
+    description: >
+      One row per customer_id. Olist issues a customer_id per order, so a
+      returning buyer has several rows that share customer_unique_id.
+    columns:
+      - name: customer_id
+        description: Primary key.
+      - name: customer_unique_id
+        description: Identifies the person across orders. Not unique in this table.
+      - name: customer_city
+        description: Delivery city of the order, as published.
+      - name: customer_state
+        description: Two-letter Brazilian state code of the delivery address.
+  - name: dim_sellers
+    description: One row per seller.
+    columns:
+      - name: seller_id
+        description: Primary key.
+      - name: seller_city
+        description: Seller city as typed by the seller; some values carry extra text.
+      - name: seller_state
+        description: Two-letter Brazilian state code of the seller.
+  - name: dim_products
+    description: One row per product.
+    columns:
+      - name: product_id
+        description: Primary key.
+      - name: product_category_name
+        description: Category in Portuguese, 'uncategorized' where the source has none.
+      - name: is_category_missing
+        description: True where the source has no category.
+      - name: product_volume_cm3
+        description: Length times height times width; NULL where a dimension is missing.
+
+  - name: dim_date
+    description: >
+      Calendar dimension, one row per day, covering every full year in which an
+      order was placed.
+    columns:
+      - name: date_key
+        description: Primary key, the date as YYYYMMDD.
+      - name: month_start
+        description: First day of the month, used to group sales by month.
+      - name: year_month
+        description: The month as YYYY-MM text.

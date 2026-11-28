@@ -1,0 +1,20 @@
+name: olist_analytics
+version: "1.0.0"
+config-version: 2
+profile: olist
+
+model-paths: ["models"]
+test-paths: ["tests"]
+target-path: target
+clean-targets: ["target", "logs"]
+
+vars:
+  # Order items expected in fct_order_items for the loaded input. The default is the documented 10,000-order subset; CI overrides it for the fixture.
+  expected_fact_rows: 11310
+
+models:
+  olist_analytics:
+    staging:
+      +materialized: view
+    marts:
+      +materialized: table

@@ -1,0 +1,19 @@
+version: 2
+
+sources:
+  - name: olist
+    description: >
+      Normalized source tables created by schema.sql and loaded by
+      src/ingest_data.py. One row per entity, keys and constraints enforced.
+    schema: public
+    tables:
+      - name: customers
+        description: One row per customer_id. Olist issues a new customer_id for every order.
+      - name: sellers
+        description: One row per seller.
+      - name: products
+        description: One row per listed product.
+      - name: orders
+        description: One row per order, with its status and lifecycle timestamps.
+      - name: order_items
+        description: One row per item of an order, keyed by (order_id, order_item_id).

@@ -1,0 +1,17 @@
+version: 2
+
+models:
+  - name: stg_customers
+    description: Customers with text keys. One row per customer_id.
+  - name: stg_sellers
+    description: Sellers with text keys. One row per seller_id.
+  - name: stg_products
+    description: >
+      Products with text keys. A missing category becomes 'uncategorized' and
+      is_category_missing records that it was missing in the source.
+  - name: stg_orders
+    description: >
+      Orders with event-named timestamps and the purchase date split out for
+      joining to dim_date. One row per order_id.
+  - name: stg_order_items
+    description: Order items with text keys. One row per (order_id, order_item_id).

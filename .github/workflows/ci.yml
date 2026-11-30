@@ -10,8 +10,21 @@ permissions:
   contents: read
 
 jobs:
+  lint-sql:
+    name: Lint SQL in sql/
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - name: Install SQLFluff at the version pinned in requirements.txt
+        run: pip install "$(grep '^sqlfluff==' requirements.txt)"
+      - name: Lint
+        run: sqlfluff lint sql/
+
   build:
-    name: Load fixture and dbt build
+    name: Load fixture, dbt build, run SQL
     runs-on: ubuntu-24.04
     services:
       # A throwaway database that exists only for this job. CI uses no secrets
@@ -63,3 +76,7 @@ jobs:
           --vars "{expected_fact_rows: $FIXTURE_ORDER_ITEMS}"
       - name: Generate dbt docs
         run: dbt docs generate --project-dir dbt_project --profiles-dir dbt_project
+      - name: Run the analytical queries
+        run: psql -v ON_ERROR_STOP=1 -f sql/analytical_queries.sql
+      - name: Run the performance script
+        run: psql -v ON_ERROR_STOP=1 -f sql/performance_analysis.sql

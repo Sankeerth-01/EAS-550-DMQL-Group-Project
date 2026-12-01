@@ -182,11 +182,38 @@ The workflow uses no secrets and connects only to its own service container, so 
 
 To run the same lint locally: `sqlfluff lint sql/`.
 
+## Analytical queries
+
+[sql/analytical_queries.sql](sql/analytical_queries.sql) holds three queries over the star schema. Run them after `dbt build`:
+
+```bash
+psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f sql/analytical_queries.sql | tee docs/evidence/phase2/analytical_queries_output.txt
+```
+
+In all three, sales means the item price of orders that were not canceled or unavailable; freight is reported separately. Measures are summed at the fact grain, and orders are counted with `COUNT(DISTINCT order_id)`, because an order with several items has several fact rows. Our output: [analytical_queries_output.txt](docs/evidence/phase2/analytical_queries_output.txt).
+
+| Query | Question | Measures | What the subset shows |
+|---|---|---|---|
+| Q1 | Which product categories lead sales each month, and what share of the month does each of the top three take? | Sales per category and month; rank within the month (window `RANK`); share of the month's sales (window `SUM`) | Leadership rotates: 11 different categories lead at least one of the 21 months with sales, `beleza_saude` (health and beauty) most often, in 5 months. The leading category takes between 9.7% and 27.1% of a month's sales, so no single category dominates. |
+| Q2 | How heavy is freight relative to price for each seller state, and how much of each state's volume ships to buyers in another state? | Sellers, items, sales, average freight per item, freight as a percentage of price, percentage of items shipped out of state; states with at least 30 items | Across the subset freight adds 16.7% to the item price and 64.0% of items ship out of state. São Paulo sellers carry most of the volume (7,968 items) and ship only 54.7% out of state, at a 16.9% freight share. Sellers in Maranhão and Espírito Santo pay the heaviest freight relative to price (34.5% and 27.9%), shipping almost everything out of state. |
+| Q3 | How did monthly orders and sales change from one calendar month to the next? | Orders, items, sales, sales per order, change from the previous calendar month (window `LAG`), three-month moving average (window frame) | Orders grew from 92 in January 2017 to 742 in January 2018, with a peak in November 2017 (722 orders, +34.4% sales) and a drop in December (-22.7%). Through 2018 volume levels off at 610 to 742 orders a month. November and December 2016 have no sales in the subset and are shown as zero months. |
+
+## Performance
+
+[sql/performance_analysis.sql](sql/performance_analysis.sql) investigates one query, a seller's monthly sales, with `EXPLAIN (ANALYZE, BUFFERS)`, with and without an index on `fct_order_items(seller_id)`. It checks that both versions return the same rows, times five runs of each, and drops its index at the end. Run it after `dbt build`:
+
+```bash
+psql "$DATABASE_URL" -f sql/performance_analysis.sql 2>&1 | tee docs/evidence/phase2/performance_run.txt
+```
+
+[docs/performance_note.md](docs/performance_note.md) interprets the plans. Summary: without the index the query scans all 333 fact pages (343 buffer hits); with it, a bitmap scan touches 153 heap pages (165 buffer hits), and the median of five warm-cache runs falls from 1.221 ms to 0.355 ms. Our output: [performance_run.txt](docs/evidence/phase2/performance_run.txt).
+
 ## Design
 
 - [Entity-relationship diagram](docs/erd.md) of the source schema, also exported as [erd.png](docs/erd.png)
 - [Design note](docs/design_note.md): functional dependencies, the 3NF argument, decomposition decisions, and the constraints and exceptions. The same note as a PDF: [design_note.pdf](docs/design_note.pdf)
 - [Star schema](docs/star_schema.md): grain, measures, join paths, and how the models reconcile with the source, also exported as [star_schema.png](docs/star_schema.png)
+- [Performance note](docs/performance_note.md): the query-plan comparison
 - [AI usage](docs/AI_USAGE.md): which tools assisted which parts, and how the output was tested
 
 ## Reset

@@ -1,0 +1,146 @@
+VACUUM
+VACUUM
+VACUUM
+VACUUM
+VACUUM
+   table_name    | heap_pages | estimated_rows | heap_size | total_size_with_indexes 
+-----------------+------------+----------------+-----------+-------------------------
+ dim_customers   |        138 |          10000 | 1104 kB   | 1144 kB
+ dim_date        |         10 |           1096 | 80 kB     | 120 kB
+ dim_products    |         84 |           6686 | 672 kB    | 712 kB
+ dim_sellers     |         16 |           1641 | 128 kB    | 168 kB
+ fct_order_items |        333 |          11310 | 2664 kB   | 2704 kB
+(5 rows)
+
+CREATE VIEW
+CREATE TABLE
+CREATE FUNCTION
+psql:sql/performance_analysis.sql:84: NOTICE:  index "ix_fct_order_items_seller_id" does not exist, skipping
+DROP INDEX
+SELECT 18
+ record_timings 
+----------------
+ 
+(1 row)
+
+                                                             QUERY PLAN                                                             
+------------------------------------------------------------------------------------------------------------------------------------
+ Sort  (cost=515.78..515.87 rows=36 width=76) (actual time=1.263..1.265 rows=18 loops=1)
+   Sort Key: d.month_start
+   Sort Method: quicksort  Memory: 25kB
+   Buffers: shared hit=343
+   ->  HashAggregate  (cost=514.31..514.85 rows=36 width=76) (actual time=1.251..1.258 rows=18 loops=1)
+         Group Key: d.month_start
+         Batches: 1  Memory Usage: 32kB
+         Buffers: shared hit=343
+         ->  Hash Join  (cost=34.66..512.09 rows=222 width=16) (actual time=0.219..1.184 rows=222 loops=1)
+               Hash Cond: (f.purchase_date_key = d.date_key)
+               Buffers: shared hit=343
+               ->  Seq Scan on fct_order_items f  (cost=0.00..474.38 rows=222 width=16) (actual time=0.005..0.911 rows=222 loops=1)
+                     Filter: (seller_id = '6560211a19b47992c3666cc44a7e94c0'::text)
+                     Rows Removed by Filter: 11088
+                     Buffers: shared hit=333
+               ->  Hash  (cost=20.96..20.96 rows=1096 width=8) (actual time=0.211..0.211 rows=1096 loops=1)
+                     Buckets: 2048  Batches: 1  Memory Usage: 59kB
+                     Buffers: shared hit=10
+                     ->  Seq Scan on dim_date d  (cost=0.00..20.96 rows=1096 width=8) (actual time=0.002..0.093 rows=1096 loops=1)
+                           Buffers: shared hit=10
+ Planning Time: 0.079 ms
+ Execution Time: 1.288 ms
+(22 rows)
+
+CREATE INDEX
+ANALYZE
+ index_size 
+------------
+ 184 kB
+(1 row)
+
+ record_timings 
+----------------
+ 
+(1 row)
+
+                                                                        QUERY PLAN                                                                         
+-----------------------------------------------------------------------------------------------------------------------------------------------------------
+ Sort  (cost=363.39..363.48 rows=36 width=76) (actual time=2.621..2.624 rows=18 loops=1)
+   Sort Key: d.month_start
+   Sort Method: quicksort  Memory: 25kB
+   Buffers: shared hit=165
+   ->  HashAggregate  (cost=361.92..362.46 rows=36 width=76) (actual time=2.610..2.617 rows=18 loops=1)
+         Group Key: d.month_start
+         Batches: 1  Memory Usage: 32kB
+         Buffers: shared hit=165
+         ->  Hash Join  (cost=40.67..359.70 rows=222 width=16) (actual time=2.433..2.564 rows=222 loops=1)
+               Hash Cond: (f.purchase_date_key = d.date_key)
+               Buffers: shared hit=165
+               ->  Bitmap Heap Scan on fct_order_items f  (cost=6.01..321.99 rows=222 width=16) (actual time=0.022..0.105 rows=222 loops=1)
+                     Recheck Cond: (seller_id = '6560211a19b47992c3666cc44a7e94c0'::text)
+                     Heap Blocks: exact=153
+                     Buffers: shared hit=155
+                     ->  Bitmap Index Scan on ix_fct_order_items_seller_id  (cost=0.00..5.95 rows=222 width=0) (actual time=0.010..0.010 rows=222 loops=1)
+                           Index Cond: (seller_id = '6560211a19b47992c3666cc44a7e94c0'::text)
+                           Buffers: shared hit=2
+               ->  Hash  (cost=20.96..20.96 rows=1096 width=8) (actual time=2.406..2.406 rows=1096 loops=1)
+                     Buckets: 2048  Batches: 1  Memory Usage: 59kB
+                     Buffers: shared hit=10
+                     ->  Seq Scan on dim_date d  (cost=0.00..20.96 rows=1096 width=8) (actual time=0.002..0.097 rows=1096 loops=1)
+                           Buffers: shared hit=10
+ Planning Time: 0.077 ms
+ Execution Time: 2.649 ms
+(25 rows)
+
+                                                                         QUERY PLAN                                                                          
+-------------------------------------------------------------------------------------------------------------------------------------------------------------
+ GroupAggregate  (cost=48.36..48.47 rows=4 width=76) (actual time=0.182..0.187 rows=3 loops=1)
+   Group Key: d.month_start
+   Buffers: shared hit=15 read=1
+   ->  Sort  (cost=48.36..48.37 rows=4 width=16) (actual time=0.176..0.177 rows=5 loops=1)
+         Sort Key: d.month_start
+         Sort Method: quicksort  Memory: 25kB
+         Buffers: shared hit=15 read=1
+         ->  Hash Join  (cost=19.10..48.32 rows=4 width=16) (actual time=0.112..0.174 rows=5 loops=1)
+               Hash Cond: (d.date_key = f.purchase_date_key)
+               Buffers: shared hit=15 read=1
+               ->  Seq Scan on dim_date d  (cost=0.00..20.96 rows=1096 width=8) (actual time=0.002..0.057 rows=1096 loops=1)
+                     Buffers: shared hit=10
+               ->  Hash  (cost=19.05..19.05 rows=4 width=16) (actual time=0.017..0.017 rows=5 loops=1)
+                     Buckets: 1024  Batches: 1  Memory Usage: 9kB
+                     Buffers: shared hit=5 read=1
+                     ->  Bitmap Heap Scan on fct_order_items f  (cost=4.32..19.05 rows=4 width=16) (actual time=0.012..0.015 rows=5 loops=1)
+                           Recheck Cond: (seller_id = '0176f73cc1195f367f7b32db1e5b3aa8'::text)
+                           Heap Blocks: exact=4
+                           Buffers: shared hit=5 read=1
+                           ->  Bitmap Index Scan on ix_fct_order_items_seller_id  (cost=0.00..4.32 rows=4 width=0) (actual time=0.009..0.009 rows=5 loops=1)
+                                 Index Cond: (seller_id = '0176f73cc1195f367f7b32db1e5b3aa8'::text)
+                                 Buffers: shared hit=1 read=1
+ Planning Time: 0.073 ms
+ Execution Time: 0.206 ms
+(24 rows)
+
+ rows_only_in_baseline | rows_only_with_index | result_rows 
+-----------------------+----------------------+-------------
+                     0 |                    0 |          18
+(1 row)
+
+       plan_version        | run_number | execution_ms 
+---------------------------+------------+--------------
+ 1 baseline, no index      |          1 |        1.206
+ 1 baseline, no index      |          2 |        1.412
+ 1 baseline, no index      |          3 |        1.280
+ 1 baseline, no index      |          4 |        1.155
+ 1 baseline, no index      |          5 |        1.221
+ 2 with index on seller_id |          1 |        0.356
+ 2 with index on seller_id |          2 |        0.393
+ 2 with index on seller_id |          3 |        0.355
+ 2 with index on seller_id |          4 |        0.353
+ 2 with index on seller_id |          5 |        0.355
+(10 rows)
+
+       plan_version        | runs | min_ms | median_ms | max_ms 
+---------------------------+------+--------+-----------+--------
+ 1 baseline, no index      |    5 |  1.155 |     1.221 |  1.412
+ 2 with index on seller_id |    5 |  0.353 |     0.355 |  0.393
+(2 rows)
+
+DROP INDEX

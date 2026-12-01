@@ -2,6 +2,12 @@
 
 We chose the dataset, designed the five-table database, set the cleaning rules, and tested the Phase 1 workflow on our own machine. Claude produced the first drafts of the files for both phases, helped with debugging and review, and ran the Phase 2 checks. We used ChatGPT to edit the wording of this summary.
 
+## Prompt summaries
+
+1. Phase 1: our written specification of the five tables, their columns, types and constraints, the 10,000-order selection rule, the cleaning and reject rules, the verification checks and the expected figures, with a request to produce the schema, the ingestion and verification scripts, the ERD, the design note and the README to it.
+2. Phase 2: the Phase 2 instructions and rubric, with a request to build the dbt models, tests, CI workflow, three analytical queries and the performance investigation on top of our Phase 1 repository.
+3. Both phases: requests for setup help on Windows, step-by-step instructions for uploading each member's part through branches and pull requests, and reviews of the pushed repository against the rubric.
+
 ## Phase 1 — Database design and ingestion
 
 We limited the project to 10,000 orders and decided how to select them. For each of the five tables, we chose the columns, data types, and constraints. We also decided which records to clean or reject and wrote down the row counts and sums we expected before loading the data.

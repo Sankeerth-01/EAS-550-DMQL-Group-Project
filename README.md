@@ -1,8 +1,8 @@
-# Olist retail analytics: relational source schema and ingestion
+# Olist retail analytics: source schema, ingestion, and analytical models
 
 ## Project
 
-We model orders from Olist, a Brazilian online marketplace where independent sellers list products and customers buy them. This repository holds the normalized PostgreSQL source schema and a repeatable load of a documented 10,000-order subset. The data will later answer two kinds of question: sales by product category and month, and item price and freight charge by seller.
+We model orders from Olist, a Brazilian online marketplace where independent sellers list products and customers buy them. This repository holds the normalized PostgreSQL source schema, a repeatable load of a documented 10,000-order subset, and a dbt star schema built on top of it, with tests, CI, analytical queries and a query-plan study. The model answers two kinds of question: sales by product category and month, and item price and freight charge by seller.
 
 ## Data source and terms
 
@@ -120,14 +120,29 @@ Output of our two runs on an empty database:
 
 The commands in the Run section overwrite these files. On unchanged input, only the first line of each ingest file, the run time, should differ.
 
+## Analytical model
+
+dbt builds a star schema from the five source tables into the schema `analytics`: five staging views that standardize names and types, the fact table `fct_order_items`, and the dimensions `dim_customers`, `dim_products`, `dim_sellers` and `dim_date`. The fact grain is one row per order item; the measures are `price`, `freight_value` and their sum `item_total_value`. Every join goes from the fact to a dimension's primary key, so no join can multiply fact rows. [docs/star_schema.md](docs/star_schema.md) has the diagram, the join paths and how row counts reconcile with the source.
+
+After the Run section, with the variables from `.env` exported:
+
+```bash
+dbt debug --project-dir dbt_project --profiles-dir dbt_project
+dbt build --project-dir dbt_project --profiles-dir dbt_project --no-use-colors | tee docs/evidence/phase2/dbt_build.txt
+dbt docs generate --project-dir dbt_project --profiles-dir dbt_project
+```
+
+`dbt build` creates the models and runs the tests in dependency order. Expected: `PASS=35` (10 models, 25 tests) and these row counts: `fct_order_items` 11,310, `dim_customers` 10,000, `dim_products` 6,686, `dim_sellers` 1,641, `dim_date` 1,096. `dbt docs serve --project-dir dbt_project --profiles-dir dbt_project` opens the generated documentation in a browser.
+
 ## Design
 
-- [Entity-relationship diagram](docs/erd.md), also exported as [erd.png](docs/erd.png)
+- [Entity-relationship diagram](docs/erd.md) of the source schema, also exported as [erd.png](docs/erd.png)
 - [Design note](docs/design_note.md): functional dependencies, the 3NF argument, decomposition decisions, and the constraints and exceptions. The same note as a PDF: [design_note.pdf](docs/design_note.pdf)
+- [Star schema](docs/star_schema.md): grain, measures, join paths, and how the models reconcile with the source, also exported as [star_schema.png](docs/star_schema.png)
 
 ## Reset
 
-`schema.sql` has no DROP statements and ingestion never deletes rows. To start over, recreate the database and repeat the Run section:
+`schema.sql` has no DROP statements and ingestion never deletes rows. To start over, recreate the database, which also removes the dbt schema `analytics`, and repeat the Run section and the dbt commands:
 
 ```bash
 dropdb olist_source

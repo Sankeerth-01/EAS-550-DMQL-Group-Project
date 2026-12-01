@@ -136,6 +136,41 @@ dbt docs generate --project-dir dbt_project --profiles-dir dbt_project
 
 `dbt build` creates the models and runs the tests in dependency order. Expected: `PASS=35` (10 models, 25 tests) and these row counts: `fct_order_items` 11,310, `dim_customers` 10,000, `dim_products` 6,686, `dim_sellers` 1,641, `dim_date` 1,096. `dbt docs serve --project-dir dbt_project --profiles-dir dbt_project` opens the generated documentation in a browser.
 
+## Tests
+
+`dbt build` runs 25 data tests. Each line counts once.
+
+| What it protects | Tests |
+|---|---|
+| Key uniqueness and non-nullness | `unique` and `not_null` on `fct_order_items.order_item_key` and on the primary key of each of the four dimensions (10 tests) |
+| Relationships | `relationships` from `fct_order_items` to `dim_customers`, `dim_products`, `dim_sellers` and `dim_date` (4 tests) |
+| Required values | `not_null` on `fct_order_items.order_id`, `price`, `freight_value`, and on `dim_products.product_category_name` (4 tests) |
+| Accepted values | order status in the eight known values; customer and seller state in the 27 Brazilian state codes, which the source schema checks only for format (3 tests) |
+| Expected row count | `assert_fct_order_items_expected_row_count`: the fact table is not empty and has the number of items expected for the input, 11,310 by default; CI passes 331 for the fixture |
+| No fanout | `assert_fct_order_items_reconciles_to_source`: same row count, total price and total freight as the source `order_items` table |
+| Business rules | `assert_order_item_ids_are_sequential`: items of an order are numbered 1 to n, as the Olist data dictionary defines; `assert_item_amounts_are_valid`: price above 0, freight not negative, total equal to their sum |
+
+Output of our run on the full subset: [dbt_build.txt](docs/evidence/phase2/dbt_build.txt).
+
+### A test catching invalid data
+
+This check uses a separate throwaway database and a copy of the fixture with one item renumbered: the only item of order `00010242fe8c5a6d1ba2dd792cb16214` gets `order_item_id` 2 instead of 1. The source schema accepts this row and the loader rejects nothing; the business-rule test catches it.
+
+```bash
+createdb olist_invalid
+INVALID_URL="${DATABASE_URL%/*}/olist_invalid"
+mkdir -p data/invalid && cp data/fixture/*.csv data/invalid/
+python -c "import pandas as pd; p='data/invalid/olist_order_items_dataset.csv'; d=pd.read_csv(p, dtype=str, keep_default_na=False); one=d.groupby('order_id')['order_id'].transform('size').eq(1); i=d[one].index[0]; d.loc[i, 'order_item_id']='2'; d.to_csv(p, index=False); print('renumbered order', d.loc[i, 'order_id'])"
+psql "$INVALID_URL" -v ON_ERROR_STOP=1 -f schema.sql
+DATABASE_URL="$INVALID_URL" DATA_DIR=data/invalid python src/ingest_data.py --limit 300
+PGDATABASE=olist_invalid dbt build --project-dir dbt_project --profiles-dir dbt_project --vars "{expected_fact_rows: 331}" --no-use-colors | tee docs/evidence/phase2/dbt_build_invalid_fixture.txt
+psql "$INVALID_URL" -f dbt_project/target/compiled/olist_analytics/tests/assert_order_item_ids_are_sequential.sql | tee -a docs/evidence/phase2/dbt_build_invalid_fixture.txt
+dropdb olist_invalid
+rm -rf data/invalid
+```
+
+Expected: `FAIL 1 assert_order_item_ids_are_sequential` and `PASS=34 ERROR=1`, followed by the failing order with first and last item number 2. The last two commands remove the invalid database and data; `data/invalid/` is ignored by Git. Our output: [dbt_build_invalid_fixture.txt](docs/evidence/phase2/dbt_build_invalid_fixture.txt).
+
 ## Continuous integration
 
 [`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs on every pull request to `main` and every push to `main`. It has two jobs:

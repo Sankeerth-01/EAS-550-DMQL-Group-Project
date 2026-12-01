@@ -1,0 +1,94 @@
+01:24:31  Running with dbt=1.12.7
+01:24:31  Registered adapter: postgres=1.11.0
+01:24:32  Unable to do partial parsing because config vars, config profile, or config target have changed
+01:24:32  Unable to do partial parsing because profile has changed
+01:24:33  Found 10 models, 25 data tests, 5 sources, 478 macros
+01:24:33  
+01:24:33  Concurrency: 4 threads (target='dev')
+01:24:33  
+01:24:33  1 of 35 START sql view model analytics.stg_customers ........................... [RUN]
+01:24:33  2 of 35 START sql view model analytics.stg_order_items ......................... [RUN]
+01:24:33  3 of 35 START sql view model analytics.stg_orders .............................. [RUN]
+01:24:33  4 of 35 START sql view model analytics.stg_products ............................ [RUN]
+01:24:33  1 of 35 OK created sql view model analytics.stg_customers ...................... [CREATE VIEW in 0.16s]
+01:24:33  3 of 35 OK created sql view model analytics.stg_orders ......................... [CREATE VIEW in 0.17s]
+01:24:33  5 of 35 START sql view model analytics.stg_sellers ............................. [RUN]
+01:24:33  2 of 35 OK created sql view model analytics.stg_order_items .................... [CREATE VIEW in 0.17s]
+01:24:33  4 of 35 OK created sql view model analytics.stg_products ....................... [CREATE VIEW in 0.17s]
+01:24:33  6 of 35 START sql table model analytics.dim_customers .......................... [RUN]
+01:24:33  7 of 35 START sql table model analytics.dim_date ............................... [RUN]
+01:24:33  8 of 35 START sql table model analytics.fct_order_items ........................ [RUN]
+01:24:33  5 of 35 OK created sql view model analytics.stg_sellers ........................ [CREATE VIEW in 0.11s]
+01:24:33  9 of 35 START sql table model analytics.dim_products ........................... [RUN]
+01:24:33  7 of 35 OK created sql table model analytics.dim_date .......................... [SELECT 730 in 0.12s]
+01:24:33  8 of 35 OK created sql table model analytics.fct_order_items ................... [SELECT 331 in 0.13s]
+01:24:33  10 of 35 START sql table model analytics.dim_sellers ........................... [RUN]
+01:24:33  6 of 35 OK created sql table model analytics.dim_customers ..................... [SELECT 300 in 0.14s]
+01:24:33  12 of 35 START test unique_dim_date_date_key ................................... [RUN]
+01:24:33  11 of 35 START test not_null_dim_date_date_key ................................. [RUN]
+01:24:34  9 of 35 OK created sql table model analytics.dim_products ...................... [SELECT 297 in 0.12s]
+01:24:34  13 of 35 START test accepted_values_dim_customers_customer_state ............... [RUN]
+01:24:34  11 of 35 PASS not_null_dim_date_date_key ....................................... [PASS in 0.08s]
+01:24:34  12 of 35 PASS unique_dim_date_date_key ......................................... [PASS in 0.09s]
+01:24:34  14 of 35 START test accepted_values_fct_order_items_order_status ............... [RUN]
+01:24:34  15 of 35 START test assert_fct_order_items_expected_row_count .................. [RUN]
+01:24:34  10 of 35 OK created sql table model analytics.dim_sellers ...................... [SELECT 215 in 0.12s]
+01:24:34  16 of 35 START test assert_fct_order_items_reconciles_to_source ................ [RUN]
+01:24:34  13 of 35 PASS accepted_values_dim_customers_customer_state ..................... [PASS in 0.07s]
+01:24:34  17 of 35 START test assert_item_amounts_are_valid .............................. [RUN]
+01:24:34  15 of 35 PASS assert_fct_order_items_expected_row_count ........................ [PASS in 0.06s]
+01:24:34  18 of 35 START test assert_order_item_ids_are_sequential ....................... [RUN]
+01:24:34  16 of 35 PASS assert_fct_order_items_reconciles_to_source ...................... [PASS in 0.04s]
+01:24:34  14 of 35 PASS accepted_values_fct_order_items_order_status ..................... [PASS in 0.07s]
+01:24:34  19 of 35 START test not_null_dim_customers_customer_id ......................... [RUN]
+01:24:34  20 of 35 START test not_null_fct_order_items_freight_value ..................... [RUN]
+01:24:34  17 of 35 PASS assert_item_amounts_are_valid .................................... [PASS in 0.05s]
+01:24:34  18 of 35 FAIL 1 assert_order_item_ids_are_sequential ........................... [FAIL 1 in 0.04s]
+01:24:34  21 of 35 START test not_null_fct_order_items_order_id .......................... [RUN]
+01:24:34  22 of 35 START test not_null_fct_order_items_order_item_key .................... [RUN]
+01:24:34  19 of 35 PASS not_null_dim_customers_customer_id ............................... [PASS in 0.07s]
+01:24:34  20 of 35 PASS not_null_fct_order_items_freight_value ........................... [PASS in 0.06s]
+01:24:34  23 of 35 START test not_null_fct_order_items_price ............................. [RUN]
+01:24:34  24 of 35 START test relationships_fct_order_items_customer_id__customer_id__ref_dim_customers_  [RUN]
+01:24:34  21 of 35 PASS not_null_fct_order_items_order_id ................................ [PASS in 0.06s]
+01:24:34  25 of 35 START test relationships_fct_order_items_purchase_date_key__date_key__ref_dim_date_  [RUN]
+01:24:34  22 of 35 PASS not_null_fct_order_items_order_item_key .......................... [PASS in 0.05s]
+01:24:34  26 of 35 START test unique_dim_customers_customer_id ........................... [RUN]
+01:24:34  23 of 35 PASS not_null_fct_order_items_price ................................... [PASS in 0.07s]
+01:24:34  27 of 35 START test unique_fct_order_items_order_item_key ...................... [RUN]
+01:24:34  26 of 35 PASS unique_dim_customers_customer_id ................................. [PASS in 0.04s]
+01:24:34  24 of 35 PASS relationships_fct_order_items_customer_id__customer_id__ref_dim_customers_  [PASS in 0.08s]
+01:24:34  28 of 35 START test not_null_dim_products_product_category_name ................ [RUN]
+01:24:34  25 of 35 PASS relationships_fct_order_items_purchase_date_key__date_key__ref_dim_date_  [PASS in 0.06s]
+01:24:34  29 of 35 START test not_null_dim_products_product_id ........................... [RUN]
+01:24:34  30 of 35 START test relationships_fct_order_items_product_id__product_id__ref_dim_products_  [RUN]
+01:24:34  27 of 35 PASS unique_fct_order_items_order_item_key ............................ [PASS in 0.05s]
+01:24:34  31 of 35 START test unique_dim_products_product_id ............................. [RUN]
+01:24:34  28 of 35 PASS not_null_dim_products_product_category_name ...................... [PASS in 0.07s]
+01:24:34  30 of 35 PASS relationships_fct_order_items_product_id__product_id__ref_dim_products_  [PASS in 0.05s]
+01:24:34  29 of 35 PASS not_null_dim_products_product_id ................................. [PASS in 0.06s]
+01:24:34  32 of 35 START test accepted_values_dim_sellers_seller_state ................... [RUN]
+01:24:34  34 of 35 START test relationships_fct_order_items_seller_id__seller_id__ref_dim_sellers_  [RUN]
+01:24:34  33 of 35 START test not_null_dim_sellers_seller_id ............................. [RUN]
+01:24:34  31 of 35 PASS unique_dim_products_product_id ................................... [PASS in 0.06s]
+01:24:34  35 of 35 START test unique_dim_sellers_seller_id ............................... [RUN]
+01:24:34  32 of 35 PASS accepted_values_dim_sellers_seller_state ......................... [PASS in 0.06s]
+01:24:34  33 of 35 PASS not_null_dim_sellers_seller_id ................................... [PASS in 0.06s]
+01:24:34  34 of 35 PASS relationships_fct_order_items_seller_id__seller_id__ref_dim_sellers_  [PASS in 0.06s]
+01:24:34  35 of 35 PASS unique_dim_sellers_seller_id ..................................... [PASS in 0.03s]
+01:24:34  
+01:24:34  Finished running 5 table models, 25 data tests, 5 view models in 0 hours 0 minutes and 0.96 seconds (0.96s).
+01:24:34  
+01:24:34  Completed with 1 error, 0 partial successes, and 0 warnings:
+01:24:34  
+01:24:34  [ERROR]: in test assert_order_item_ids_are_sequential (tests/assert_order_item_ids_are_sequential.sql)
+01:24:34    Got 1 result, configured to fail if != 0
+01:24:34  
+01:24:34    compiled code at target/compiled/olist_analytics/tests/assert_order_item_ids_are_sequential.sql
+01:24:34  
+01:24:34  Done. PASS=34 WARN=0 ERROR=1 SKIP=0 NO-OP=0 REUSED=0 TOTAL=35
+             order_id             | items | first_item | last_item 
+----------------------------------+-------+------------+-----------
+ 00010242fe8c5a6d1ba2dd792cb16214 |     1 |          2 |         2
+(1 row)
+

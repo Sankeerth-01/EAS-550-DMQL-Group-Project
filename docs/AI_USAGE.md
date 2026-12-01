@@ -1,21 +1,26 @@
-# Use of AI and Responsibility
+# Project work and AI usage
 
-## AI Software and Its Use
+We chose the dataset, designed the five-table database, set the cleaning rules, and tested the Phase 1 workflow on our own machine. Claude produced the first drafts of the files for both phases, helped with debugging and review, and ran the Phase 2 checks. We used ChatGPT to edit the wording of this summary.
 
-We took assistance from AI so that if we had any errors in our project, we could seek help to rectify them.
+## Phase 1 — Database design and ingestion
 
-Our team developed the database design, coding, and the testing of our project. In this case, the primary use of AI was the errors understanding and error correcting suggestions.
+We limited the project to 10,000 orders and decided how to select them. For each of the five tables, we chose the columns, data types, and constraints. We also decided which records to clean or reject and wrote down the row counts and sums we expected before loading the data.
 
-## Prompt Descriptions
+We tested the project on Windows with Python 3.14.3 and PostgreSQL 18.7. On our first run, an accented character in a seller’s city name came out wrong when we saved the ingestion report. After the report output was changed to UTF-8, we started again with an empty database.
 
-We used AI to understand the errors that occurred while executing our Python code for data verification and loading.
+We ran `schema.sql`, loaded the orders with `src/ingest_data.py`, and checked the results with `src/verify_ingestion.py`. Then we ran ingestion a second time to see whether loading the same orders twice would change the database. The second run inserted and updated zero rows across all five tables. All 58 checks passed both times, and the two verification reports matched exactly. We saved them in `docs/evidence/`.
 
-Furthermore, we also looked for some guidance from AI for solving the testing errors and understanding the result of our verification test.
+During review, we found that the finished README was in `docs/evidence/` by mistake. We moved it to the repository root and updated it with the software versions we used. A teammate reviewed each pull request before it was merged into `main`.
 
-## Testing and Validation
+## Phase 2 — SQL analysis and testing
 
-First, we tested our code with the help of AI before making any changes. After reviewing the code and SQL query, making the required changes, and testing the test again.
+The dbt project in `dbt_project/` builds five staging views, the `fct_order_items` fact table, and four dimensions. It includes 25 tests. The three analytical queries are in `sql/analytical_queries.sql`, and the performance checks are in `sql/performance_analysis.sql`.
 
-In addition, we conducted evaluations on the row counts in the database, the relationships between tables, checked whether all normal forms are satisfied, and the data loaded to make sure that everything is fine.
+Testing turned up two issues:
 
-It is our duty as four people in the team to understand the code, SQL query, database design, and the outputs that we have provided.
+- **Monthly sales comparison.** The first version of Q3 compared January 2017 with October 2016 because October was the last month with sales. The revised query includes months with zero sales, so January is compared with December.
+- **Fact-table size.** One database reported 333 pages and another reported 384. A bulk load can leave empty pages at the end of a table, so the performance script now runs `VACUUM (ANALYZE)` before measuring.
+
+The Phase 2 checks ran with PostgreSQL 16.15 and Python 3.13.18. All 35 steps in `dbt build` passed on the 10,000-order dataset. The checks also covered SQLFluff, the three queries, the performance script, and the CI workflow. The CI commands ran against a separate database loaded with the 300-order fixture. The deliberate-failure test used its own database, which was dropped afterward.
+
+The results are in `docs/evidence/phase2/`. Our submission links to the passing CI run for the submitted commit.

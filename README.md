@@ -1,5 +1,7 @@
 # Olist retail analytics: source schema, ingestion, and analytical models
 
+[![CI](https://github.com/Sankeerth-01/EAS-550-DMQL-Group-Project/actions/workflows/ci.yml/badge.svg)](https://github.com/Sankeerth-01/EAS-550-DMQL-Group-Project/actions/workflows/ci.yml)
+
 ## Project
 
 We model orders from Olist, a Brazilian online marketplace where independent sellers list products and customers buy them. This repository holds the normalized PostgreSQL source schema, a repeatable load of a documented 10,000-order subset, and a dbt star schema built on top of it, with tests, CI, analytical queries and a query-plan study. The model answers two kinds of question: sales by product category and month, and item price and freight charge by seller.
@@ -8,7 +10,7 @@ We model orders from Olist, a Brazilian online marketplace where independent sel
 
 - Dataset: Brazilian E-Commerce Public Dataset by Olist, published by Olist on Kaggle.
 - URL: https://www.kaggle.com/datasets/olistbr/brazilian-ecommerce
-- Licence: CC BY-NC-SA 4.0. The data is used here for non-commercial educational work, with attribution to Olist, and is not redistributed: the CSV files are not committed to this repository.
+- Licence: CC BY-NC-SA 4.0. The data is used here for non-commercial educational work, with attribution to Olist. The full CSV files are not committed to this repository. A 300-order extract of them is committed under `data/fixture/` for CI, under the same licence and attribution.
 - Version 2, downloaded on 2026-11-11.
 
 We use five files from the download. Ingestion prints the SHA-256 of each file and warns if it differs from the value below.
@@ -44,7 +46,7 @@ We load only the columns that appear in `schema.sql`. The design note explains w
 
 ## Requirements
 
-Tested with Python 3.14.3 and PostgreSQL 18.7. The Python libraries are pinned in `requirements.txt`: pandas 3.1.1, SQLAlchemy 2.1.8, and the psycopg 3.3.9 driver. The commands below are for bash (macOS, Linux, WSL, or Git Bash) and need `psql` and `createdb` on the PATH.
+The Phase 1 commands were tested with Python 3.14.3 and PostgreSQL 18.7. The Phase 2 commands were tested with Python 3.13.18 and PostgreSQL 16.15, the versions CI also uses. The Python libraries are pinned in `requirements.txt`: pandas 3.1.1, SQLAlchemy 2.1.8, the psycopg 3.3.9 driver, dbt-core 1.12.7 with dbt-postgres 1.11.0, and SQLFluff 4.5.0. The commands below are for bash (macOS, Linux, WSL, or Git Bash) and need `psql`, `createdb` and `dropdb` on the PATH.
 
 ## Setup
 
@@ -63,7 +65,7 @@ mkdir -p data/raw
 
 Then:
 
-1. Edit `.env` and set `DATABASE_URL` in the form `postgresql://USER:PASSWORD@HOST:PORT/DBNAME`, in double quotes, for example `DATABASE_URL="postgresql://USER:PASSWORD@localhost:5432/olist_source"`. `DATA_DIR` can stay empty; it defaults to `data/raw`.
+1. Edit `.env` and set `DATABASE_URL` in the form `postgresql://USER:PASSWORD@HOST:PORT/DBNAME`, in double quotes, for example `DATABASE_URL="postgresql://USER:PASSWORD@localhost:5432/olist_source"`. `DATA_DIR` can stay empty; it defaults to `data/raw`. Set `PGHOST`, `PGPORT`, `PGUSER`, `PGPASSWORD` and `PGDATABASE` to the same server, user, password and database. dbt reads these five, as do `psql` and `createdb`.
 2. Copy the five CSV files listed above into `data/raw/`.
 3. Export the variables into the current shell:
 
@@ -134,11 +136,23 @@ dbt docs generate --project-dir dbt_project --profiles-dir dbt_project
 
 `dbt build` creates the models and runs the tests in dependency order. Expected: `PASS=35` (10 models, 25 tests) and these row counts: `fct_order_items` 11,310, `dim_customers` 10,000, `dim_products` 6,686, `dim_sellers` 1,641, `dim_date` 1,096. `dbt docs serve --project-dir dbt_project --profiles-dir dbt_project` opens the generated documentation in a browser.
 
+## Continuous integration
+
+[`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs on every pull request to `main` and every push to `main`. It has two jobs:
+
+- **Lint SQL in sql/**: SQLFluff, at the version pinned in `requirements.txt`, lints the plain SQL in `sql/` with the PostgreSQL dialect, configured in `.sqlfluff`.
+- **Load fixture, dbt build, run SQL**: starts an empty PostgreSQL 16 service container that exists only for the job, creates the schema, loads the fixture with `src/ingest_data.py`, then runs `dbt debug`, `dbt build` with `expected_fact_rows` set to 331, `dbt docs generate`, and both SQL files.
+
+The workflow uses no secrets and connects only to its own service container, so it can never reach a live database. The fixture in `data/fixture/` applies the subset's selection rule with a smaller limit: the first 300 orders by `order_id`, with their 331 items, 300 customers, 297 products and 215 sellers, copied line for line from the source files. It includes orders without items (3 unavailable, 1 canceled), 5 products without a category, items with zero freight, and orders with several items and several sellers. The loader warns that the fixture's checksums differ from the full files' recorded values; that is expected. Runs are listed on the [Actions page](https://github.com/Sankeerth-01/EAS-550-DMQL-Group-Project/actions/workflows/ci.yml).
+
+To run the same lint locally: `sqlfluff lint sql/`.
+
 ## Design
 
 - [Entity-relationship diagram](docs/erd.md) of the source schema, also exported as [erd.png](docs/erd.png)
 - [Design note](docs/design_note.md): functional dependencies, the 3NF argument, decomposition decisions, and the constraints and exceptions. The same note as a PDF: [design_note.pdf](docs/design_note.pdf)
 - [Star schema](docs/star_schema.md): grain, measures, join paths, and how the models reconcile with the source, also exported as [star_schema.png](docs/star_schema.png)
+- [AI usage](docs/AI_USAGE.md): which tools assisted which parts, and how the output was tested
 
 ## Reset
 

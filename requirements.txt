@@ -4,3 +4,6 @@ psycopg[binary]==3.3.9
 dbt-core==1.12.7
 dbt-postgres==1.11.0
 sqlfluff==4.5.0
+-r app/requirements.txt
+pytest==9.2.0
+httpx2==2.17.1

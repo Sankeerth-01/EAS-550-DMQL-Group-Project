@@ -1,0 +1,25 @@
+# Requests used for the API examples. Lines starting with # are printed as headings.
+# 1. Service checks
+/health
+/health/db
+# 2. Question 1: where does sales revenue come from? One parameter changes the rows:
+#    top_n=1 returns the leader of the month, top_n=3 the top three.
+/sales/top-categories?month=2017-11&top_n=3
+/sales/top-categories?month=2017-11&top_n=1
+# 3. Question 1: monthly trend; the seller_state filter changes the figures.
+/sales/monthly-trend?from_month=2017-09&to_month=2017-12
+/sales/monthly-trend?from_month=2017-09&to_month=2017-12&seller_state=RJ
+# 4. Question 2: freight burden by seller state; min_items and sort change the rows.
+/freight/by-seller-state?min_items=500
+/freight/by-seller-state?min_items=500&sort_by=pct_items_shipped_out_of_state&order=desc
+# 5. Question 2: one seller (the busiest in the subset), monthly.
+/sellers/6560211a19b47992c3666cc44a7e94c0/monthly-sales?from_month=2017-01&to_month=2017-06
+# 6. Empty results are not errors: HTTP 200, an empty list and a note.
+/sales/top-categories?month=2030-01
+/freight/by-seller-state?min_items=10000
+# 7. Errors: invalid parameter (422) and unknown seller (404).
+/sales/top-categories?top_n=99
+/sales/monthly-trend?seller_state=XX&from_month=2017-13
+/sales/monthly-trend?from_month=2018-06&to_month=2017-01
+/sellers/00000000000000000000000000000000/monthly-sales
+/sellers/not-an-id/monthly-sales

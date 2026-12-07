@@ -1,0 +1,82 @@
+name: App tests
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  test-app:
+    name: Read-only role, API tests, service start
+    runs-on: ubuntu-24.04
+    services:
+      # A throwaway database that exists only for this job. The job uses no
+      # secrets and no other connection, so it can never reach a live database.
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: ci
+          POSTGRES_PASSWORD: ci
+          POSTGRES_DB: olist_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U ci -d olist_ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      PGHOST: localhost
+      PGPORT: "5432"
+      PGUSER: ci
+      PGPASSWORD: ci
+      PGDATABASE: olist_ci
+      DATABASE_URL: postgresql://ci:ci@localhost:5432/olist_ci
+      DATA_DIR: data/fixture
+      DO_NOT_TRACK: "1"
+      FIXTURE_ORDERS: "300"
+      FIXTURE_ORDER_ITEMS: "331"
+      # The service container has no TLS; deployments keep the default, require.
+      DB_SSLMODE: disable
+      REQUIRE_DB_TESTS: "1"
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+          cache: pip
+      - name: Install Python dependencies
+        run: pip install -r requirements.txt
+      - name: Create the source schema and load the fixture
+        run: |
+          psql -v ON_ERROR_STOP=1 -f schema.sql
+          python src/ingest_data.py --limit "$FIXTURE_ORDERS"
+      - name: Build the analytical models
+        run: >-
+          dbt build --project-dir dbt_project --profiles-dir dbt_project
+          --vars "{expected_fact_rows: $FIXTURE_ORDER_ITEMS}"
+      - name: Create the read-only role with a one-time password
+        run: |
+          READER_PASSWORD="$(python -c 'import secrets; print(secrets.token_urlsafe(24))')"
+          echo "::add-mask::$READER_PASSWORD"
+          READER_PASSWORD="$READER_PASSWORD" psql -v ON_ERROR_STOP=1 -f db/create_reader_role.sql
+          echo "APP_DATABASE_URL=postgresql://analytics_reader:${READER_PASSWORD}@localhost:5432/olist_ci" >> "$GITHUB_ENV"
+      - name: Run the API tests
+        run: python -m pytest -q
+      - name: Start the service the way the host does and call it
+        env:
+          PORT: "10000"
+        run: |
+          uvicorn app.main:app --host 0.0.0.0 --port "$PORT" &
+          for _ in $(seq 1 20); do
+            curl -sf "http://127.0.0.1:$PORT/health" && break
+            sleep 1
+          done
+          curl -sf "http://127.0.0.1:$PORT/health/db"
+          curl -sf "http://127.0.0.1:$PORT/sales/top-categories?top_n=1"
+          curl -sf "http://127.0.0.1:$PORT/freight/by-seller-state?min_items=1&sort_by=items"
+          curl -sf "http://127.0.0.1:$PORT/openapi.json" > /dev/null

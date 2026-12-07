@@ -1,0 +1,23 @@
+# Render Blueprint for the API. It mirrors the settings in docs/deployment.md, so
+# the service can be created from this file or by hand in the dashboard.
+# The database is not part of this file: it is created on its provider, loaded
+# with the loading credential, and only the read-only connection string is given
+# to this service.
+services:
+  - type: web
+    name: olist-analytics-api
+    runtime: python
+    plan: free
+    buildCommand: pip install -r app/requirements.txt
+    # Bind to all network interfaces on the port Render assigns.
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.13.18
+      - key: DB_SSLMODE
+        value: require
+      # Connection string of the read-only role analytics_reader, entered in the
+      # dashboard. Its value is never stored in this repository.
+      - key: APP_DATABASE_URL
+        sync: false

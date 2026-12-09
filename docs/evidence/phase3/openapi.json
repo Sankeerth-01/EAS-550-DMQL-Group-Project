@@ -1,0 +1,1254 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Olist analytics API",
+    "description": "\nTwo domain questions about orders on the Olist marketplace (a 10,000-order subset),\nanswered by PostgreSQL queries over the dbt star schema `analytics`. Nothing here is\ncached or hard-coded: every call runs SQL, so changing a parameter changes the rows.\n\n**1. Where does sales revenue come from, and how is it changing?**\n`/sales/top-categories` and `/sales/monthly-trend`.\n\n**2. How much does shipping add to the price, and how much of it crosses state lines?**\n`/freight/by-seller-state` and `/sellers/{seller_id}/monthly-sales`.\n\n*Sales* are the item price, in Brazilian reais (BRL), of orders that were not canceled\nor unavailable. Freight is reported separately. The API connects with a role that can\nonly read the five analytical tables, and it has no endpoint that writes.\n",
+    "version": "1.0.0"
+  },
+  "paths": {
+    "/health": {
+      "get": {
+        "tags": [
+          "Service"
+        ],
+        "summary": "Liveness",
+        "description": "The process is up. Does not touch the database, so it answers during a cold start.",
+        "operationId": "health_health_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/health/db": {
+      "get": {
+        "tags": [
+          "Service"
+        ],
+        "summary": "Database check",
+        "description": "Reads from PostgreSQL as the API's role and reports what that role may do.",
+        "operationId": "health_db_health_db_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DatabaseHealthResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The database is unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "The query exceeded its time limit.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/sales/top-categories": {
+      "get": {
+        "tags": [
+          "Sales"
+        ],
+        "summary": "Leading product categories by sales",
+        "description": "Which product categories lead sales each month, and what share of the month's\nsales does each take? Ranks use `RANK()`, so tied categories share a rank and can\nreturn more than `top_n` rows.",
+        "operationId": "top_categories_sales_top_categories_get",
+        "parameters": [
+          {
+            "name": "month",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^(19|20)\\d{2}-(0[1-9]|1[0-2])$"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Month as YYYY-MM. Leave out for every month.",
+              "examples": [
+                "2017-11"
+              ],
+              "title": "Month"
+            },
+            "description": "Month as YYYY-MM. Leave out for every month."
+          },
+          {
+            "name": "top_n",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 10,
+              "minimum": 1,
+              "description": "How many top ranks to return per month.",
+              "examples": [
+                3
+              ],
+              "default": 3,
+              "title": "Top N"
+            },
+            "description": "How many top ranks to return per month."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TopCategoriesResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "A parameter is invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The database is unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "The query exceeded its time limit.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/sales/monthly-trend": {
+      "get": {
+        "tags": [
+          "Sales"
+        ],
+        "summary": "Monthly orders and sales, with month-on-month change",
+        "description": "How did monthly orders and sales change from one calendar month to the next?\nMonths without sales appear as zeros, so each change is against the calendar month\nbefore. With `seller_state`, an order is counted if any of its items comes from a\nseller in that state.",
+        "operationId": "monthly_trend_sales_monthly_trend_get",
+        "parameters": [
+          {
+            "name": "seller_state",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/SellerState"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only items sold by sellers in this state. Leave out for all.",
+              "title": "Seller State"
+            },
+            "description": "Only items sold by sellers in this state. Leave out for all."
+          },
+          {
+            "name": "from_month",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^(19|20)\\d{2}-(0[1-9]|1[0-2])$"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Month as YYYY-MM.",
+              "examples": [
+                "2017-01"
+              ],
+              "title": "From Month"
+            },
+            "description": "Month as YYYY-MM."
+          },
+          {
+            "name": "to_month",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^(19|20)\\d{2}-(0[1-9]|1[0-2])$"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Month as YYYY-MM.",
+              "examples": [
+                "2017-12"
+              ],
+              "title": "To Month"
+            },
+            "description": "Month as YYYY-MM."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MonthlyTrendResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "A parameter is invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The database is unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "The query exceeded its time limit.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/freight/by-seller-state": {
+      "get": {
+        "tags": [
+          "Freight"
+        ],
+        "summary": "Freight burden and cross-state shipping by seller state",
+        "description": "How heavy is freight relative to price for each seller state, and how much of each\nstate's volume ships to buyers in another state?",
+        "operationId": "freight_by_seller_state_freight_by_seller_state_get",
+        "parameters": [
+          {
+            "name": "min_items",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 10000,
+              "minimum": 1,
+              "description": "Only states with at least this many items, so small states do not distort the ranking.",
+              "examples": [
+                30
+              ],
+              "default": 30,
+              "title": "Min Items"
+            },
+            "description": "Only states with at least this many items, so small states do not distort the ranking."
+          },
+          {
+            "name": "sort_by",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/SortBy",
+              "description": "Column to sort by.",
+              "default": "freight_pct_of_price"
+            },
+            "description": "Column to sort by."
+          },
+          {
+            "name": "order",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/SortOrder",
+              "description": "Sort direction.",
+              "default": "desc"
+            },
+            "description": "Sort direction."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FreightResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "A parameter is invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The database is unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "The query exceeded its time limit.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/sellers/{seller_id}/monthly-sales": {
+      "get": {
+        "tags": [
+          "Freight"
+        ],
+        "summary": "One seller's monthly sales and freight",
+        "description": "Monthly items, sales and freight of one seller: the query studied in\n`sql/performance_analysis.sql`, with the shared sales definition added. An unknown\nseller returns 404; a known seller with no sales in the window returns an empty list.",
+        "operationId": "seller_monthly_sales_sellers__seller_id__monthly_sales_get",
+        "parameters": [
+          {
+            "name": "seller_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{32}$",
+              "description": "Seller id: 32 lowercase hexadecimal characters.",
+              "examples": [
+                "6560211a19b47992c3666cc44a7e94c0"
+              ],
+              "title": "Seller Id"
+            },
+            "description": "Seller id: 32 lowercase hexadecimal characters."
+          },
+          {
+            "name": "from_month",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^(19|20)\\d{2}-(0[1-9]|1[0-2])$"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Month as YYYY-MM.",
+              "examples": [
+                "2017-01"
+              ],
+              "title": "From Month"
+            },
+            "description": "Month as YYYY-MM."
+          },
+          {
+            "name": "to_month",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^(19|20)\\d{2}-(0[1-9]|1[0-2])$"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Month as YYYY-MM.",
+              "examples": [
+                "2017-12"
+              ],
+              "title": "To Month"
+            },
+            "description": "Month as YYYY-MM."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SellerMonthlySalesResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such seller.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "A parameter is invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The database is unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "The query exceeded its time limit.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "DatabaseHealthResponse": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "fact_rows": {
+            "type": "integer",
+            "title": "Fact Rows",
+            "description": "Rows in analytics.fct_order_items, read from PostgreSQL."
+          },
+          "connected_as": {
+            "type": "string",
+            "title": "Connected As",
+            "description": "The database role the API connects as."
+          },
+          "can_modify_data": {
+            "type": "boolean",
+            "title": "Can Modify Data",
+            "description": "False: the role cannot insert, update or delete."
+          }
+        },
+        "type": "object",
+        "required": [
+          "status",
+          "fact_rows",
+          "connected_as",
+          "can_modify_data"
+        ],
+        "title": "DatabaseHealthResponse",
+        "examples": [
+          {
+            "can_modify_data": false,
+            "connected_as": "analytics_reader",
+            "fact_rows": 11310,
+            "status": "ok"
+          }
+        ]
+      },
+      "ErrorDetail": {
+        "properties": {
+          "parameter": {
+            "type": "string",
+            "title": "Parameter"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          }
+        },
+        "type": "object",
+        "required": [
+          "parameter",
+          "message"
+        ],
+        "title": "ErrorDetail"
+      },
+      "ErrorResponse": {
+        "properties": {
+          "error": {
+            "type": "string",
+            "title": "Error",
+            "description": "Stable machine-readable code."
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          },
+          "request_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Request Id",
+            "description": "Also sent as X-Request-ID."
+          },
+          "details": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Details"
+          }
+        },
+        "type": "object",
+        "required": [
+          "error",
+          "message"
+        ],
+        "title": "ErrorResponse",
+        "examples": [
+          {
+            "details": [
+              {
+                "message": "Input should be less than or equal to 10",
+                "parameter": "top_n"
+              }
+            ],
+            "error": "invalid_parameters",
+            "message": "One or more parameters are invalid.",
+            "request_id": "586e65f38266"
+          }
+        ]
+      },
+      "FreightResponse": {
+        "properties": {
+          "question": {
+            "type": "string",
+            "title": "Question",
+            "description": "The domain question this endpoint answers."
+          },
+          "parameters": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "type": "object",
+            "title": "Parameters",
+            "description": "The parameters the query ran with, after validation. null means no filter."
+          },
+          "row_count": {
+            "type": "integer",
+            "title": "Row Count",
+            "description": "Number of rows in data."
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note",
+            "description": "Set when data is empty, to say why that is not an error."
+          },
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/FreightRow"
+            },
+            "type": "array",
+            "title": "Data"
+          }
+        },
+        "type": "object",
+        "required": [
+          "question",
+          "parameters",
+          "row_count",
+          "data"
+        ],
+        "title": "FreightResponse",
+        "examples": [
+          {
+            "data": [
+              {
+                "avg_freight_per_item": 25.28,
+                "freight_pct_of_price": 22.4,
+                "items": 888,
+                "pct_items_shipped_out_of_state": 80.0,
+                "sales": 100249.98,
+                "seller_state": "MG",
+                "sellers": 144
+              },
+              {
+                "avg_freight_per_item": 18.41,
+                "freight_pct_of_price": 16.9,
+                "items": 7968,
+                "pct_items_shipped_out_of_state": 54.7,
+                "sales": 868246.0,
+                "seller_state": "SP",
+                "sellers": 994
+              }
+            ],
+            "parameters": {
+              "min_items": 500,
+              "order": "desc",
+              "sort_by": "freight_pct_of_price"
+            },
+            "question": "How heavy is freight relative to price by seller state, and how much ships out of state?",
+            "row_count": 2
+          }
+        ]
+      },
+      "FreightRow": {
+        "properties": {
+          "seller_state": {
+            "type": "string",
+            "title": "Seller State"
+          },
+          "sellers": {
+            "type": "integer",
+            "title": "Sellers"
+          },
+          "items": {
+            "type": "integer",
+            "title": "Items"
+          },
+          "sales": {
+            "type": "number",
+            "title": "Sales",
+            "description": "Item price, BRL."
+          },
+          "avg_freight_per_item": {
+            "type": "number",
+            "title": "Avg Freight Per Item",
+            "description": "BRL."
+          },
+          "freight_pct_of_price": {
+            "type": "number",
+            "title": "Freight Pct Of Price",
+            "description": "Freight as a percentage of item price."
+          },
+          "pct_items_shipped_out_of_state": {
+            "type": "number",
+            "title": "Pct Items Shipped Out Of State",
+            "description": "Percentage of items whose buyer is in another state than the seller."
+          }
+        },
+        "type": "object",
+        "required": [
+          "seller_state",
+          "sellers",
+          "items",
+          "sales",
+          "avg_freight_per_item",
+          "freight_pct_of_price",
+          "pct_items_shipped_out_of_state"
+        ],
+        "title": "FreightRow"
+      },
+      "HealthResponse": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "title": "Status"
+          }
+        },
+        "type": "object",
+        "required": [
+          "status"
+        ],
+        "title": "HealthResponse"
+      },
+      "MonthlyTrendResponse": {
+        "properties": {
+          "question": {
+            "type": "string",
+            "title": "Question",
+            "description": "The domain question this endpoint answers."
+          },
+          "parameters": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "type": "object",
+            "title": "Parameters",
+            "description": "The parameters the query ran with, after validation. null means no filter."
+          },
+          "row_count": {
+            "type": "integer",
+            "title": "Row Count",
+            "description": "Number of rows in data."
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note",
+            "description": "Set when data is empty, to say why that is not an error."
+          },
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/MonthlyTrendRow"
+            },
+            "type": "array",
+            "title": "Data"
+          }
+        },
+        "type": "object",
+        "required": [
+          "question",
+          "parameters",
+          "row_count",
+          "data"
+        ],
+        "title": "MonthlyTrendResponse",
+        "examples": [
+          {
+            "data": [
+              {
+                "avg_sales_per_order": 149.57,
+                "items": 521,
+                "month": "2017-10",
+                "orders": 450,
+                "pct_change_vs_previous_month": -5.6,
+                "sales": 67304.97,
+                "sales_3_month_moving_avg": 65954.72
+              },
+              {
+                "avg_sales_per_order": 125.27,
+                "items": 829,
+                "month": "2017-11",
+                "orders": 722,
+                "pct_change_vs_previous_month": 34.4,
+                "sales": 90441.5,
+                "sales_3_month_moving_avg": 76350.87
+              }
+            ],
+            "parameters": {
+              "from_month": "2017-10",
+              "to_month": "2017-11"
+            },
+            "question": "How did monthly orders and sales change from one calendar month to the next?",
+            "row_count": 2
+          }
+        ]
+      },
+      "MonthlyTrendRow": {
+        "properties": {
+          "month": {
+            "type": "string",
+            "title": "Month",
+            "description": "Purchase month, YYYY-MM. Months without sales show zeros."
+          },
+          "orders": {
+            "type": "integer",
+            "title": "Orders",
+            "description": "Distinct orders with at least one counted item."
+          },
+          "items": {
+            "type": "integer",
+            "title": "Items"
+          },
+          "sales": {
+            "type": "number",
+            "title": "Sales",
+            "description": "Item price, BRL."
+          },
+          "avg_sales_per_order": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Avg Sales Per Order",
+            "description": "null in a month without orders."
+          },
+          "pct_change_vs_previous_month": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pct Change Vs Previous Month",
+            "description": "Sales change from the previous calendar month, percent; null if undefined."
+          },
+          "sales_3_month_moving_avg": {
+            "type": "number",
+            "title": "Sales 3 Month Moving Avg",
+            "description": "Average sales of this and the two previous months, BRL."
+          }
+        },
+        "type": "object",
+        "required": [
+          "month",
+          "orders",
+          "items",
+          "sales",
+          "avg_sales_per_order",
+          "pct_change_vs_previous_month",
+          "sales_3_month_moving_avg"
+        ],
+        "title": "MonthlyTrendRow"
+      },
+      "SellerInfo": {
+        "properties": {
+          "seller_id": {
+            "type": "string",
+            "title": "Seller Id"
+          },
+          "seller_city": {
+            "type": "string",
+            "title": "Seller City"
+          },
+          "seller_state": {
+            "type": "string",
+            "title": "Seller State"
+          }
+        },
+        "type": "object",
+        "required": [
+          "seller_id",
+          "seller_city",
+          "seller_state"
+        ],
+        "title": "SellerInfo"
+      },
+      "SellerMonthRow": {
+        "properties": {
+          "month": {
+            "type": "string",
+            "title": "Month"
+          },
+          "items": {
+            "type": "integer",
+            "title": "Items"
+          },
+          "sales": {
+            "type": "number",
+            "title": "Sales",
+            "description": "Item price, BRL."
+          },
+          "freight": {
+            "type": "number",
+            "title": "Freight",
+            "description": "Freight charged, BRL."
+          }
+        },
+        "type": "object",
+        "required": [
+          "month",
+          "items",
+          "sales",
+          "freight"
+        ],
+        "title": "SellerMonthRow"
+      },
+      "SellerMonthlySalesResponse": {
+        "properties": {
+          "question": {
+            "type": "string",
+            "title": "Question",
+            "description": "The domain question this endpoint answers."
+          },
+          "parameters": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "type": "object",
+            "title": "Parameters",
+            "description": "The parameters the query ran with, after validation. null means no filter."
+          },
+          "row_count": {
+            "type": "integer",
+            "title": "Row Count",
+            "description": "Number of rows in data."
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note",
+            "description": "Set when data is empty, to say why that is not an error."
+          },
+          "seller": {
+            "$ref": "#/components/schemas/SellerInfo"
+          },
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/SellerMonthRow"
+            },
+            "type": "array",
+            "title": "Data"
+          }
+        },
+        "type": "object",
+        "required": [
+          "question",
+          "parameters",
+          "row_count",
+          "seller",
+          "data"
+        ],
+        "title": "SellerMonthlySalesResponse",
+        "examples": [
+          {
+            "data": [
+              {
+                "freight": 33.69,
+                "items": 2,
+                "month": "2017-02",
+                "sales": 98.0
+              },
+              {
+                "freight": 69.35,
+                "items": 5,
+                "month": "2017-03",
+                "sales": 395.0
+              }
+            ],
+            "parameters": {
+              "from_month": "2017-01",
+              "to_month": "2017-03"
+            },
+            "question": "What are this seller's monthly sales and freight?",
+            "row_count": 2,
+            "seller": {
+              "seller_city": "sao paulo",
+              "seller_id": "6560211a19b47992c3666cc44a7e94c0",
+              "seller_state": "SP"
+            }
+          }
+        ]
+      },
+      "SellerState": {
+        "type": "string",
+        "enum": [
+          "AC",
+          "AL",
+          "AM",
+          "AP",
+          "BA",
+          "CE",
+          "DF",
+          "ES",
+          "GO",
+          "MA",
+          "MG",
+          "MS",
+          "MT",
+          "PA",
+          "PB",
+          "PE",
+          "PI",
+          "PR",
+          "RJ",
+          "RN",
+          "RO",
+          "RR",
+          "RS",
+          "SC",
+          "SE",
+          "SP",
+          "TO"
+        ],
+        "title": "SellerState"
+      },
+      "SortBy": {
+        "type": "string",
+        "enum": [
+          "freight_pct_of_price",
+          "avg_freight_per_item",
+          "pct_items_shipped_out_of_state",
+          "items",
+          "sales"
+        ],
+        "title": "SortBy"
+      },
+      "SortOrder": {
+        "type": "string",
+        "enum": [
+          "desc",
+          "asc"
+        ],
+        "title": "SortOrder"
+      },
+      "TopCategoriesResponse": {
+        "properties": {
+          "question": {
+            "type": "string",
+            "title": "Question",
+            "description": "The domain question this endpoint answers."
+          },
+          "parameters": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "type": "object",
+            "title": "Parameters",
+            "description": "The parameters the query ran with, after validation. null means no filter."
+          },
+          "row_count": {
+            "type": "integer",
+            "title": "Row Count",
+            "description": "Number of rows in data."
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note",
+            "description": "Set when data is empty, to say why that is not an error."
+          },
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/TopCategoryRow"
+            },
+            "type": "array",
+            "title": "Data"
+          }
+        },
+        "type": "object",
+        "required": [
+          "question",
+          "parameters",
+          "row_count",
+          "data"
+        ],
+        "title": "TopCategoriesResponse",
+        "examples": [
+          {
+            "data": [
+              {
+                "month": "2017-11",
+                "pct_of_month_sales": 9.9,
+                "product_category": "cama_mesa_banho",
+                "sales": 8959.51,
+                "sales_rank": 1
+              },
+              {
+                "month": "2017-11",
+                "pct_of_month_sales": 8.5,
+                "product_category": "relogios_presentes",
+                "sales": 7685.28,
+                "sales_rank": 2
+              }
+            ],
+            "parameters": {
+              "month": "2017-11",
+              "top_n": 2
+            },
+            "question": "Which product categories lead sales, and what share of the month do they take?",
+            "row_count": 2
+          }
+        ]
+      },
+      "TopCategoryRow": {
+        "properties": {
+          "month": {
+            "type": "string",
+            "title": "Month",
+            "description": "Purchase month, YYYY-MM."
+          },
+          "sales_rank": {
+            "type": "integer",
+            "title": "Sales Rank",
+            "description": "Rank within the month by sales; ties share a rank."
+          },
+          "product_category": {
+            "type": "string",
+            "title": "Product Category",
+            "description": "Category name as in the source (Portuguese); 'uncategorized' if missing."
+          },
+          "sales": {
+            "type": "number",
+            "title": "Sales",
+            "description": "Item price summed over the category and month, BRL."
+          },
+          "pct_of_month_sales": {
+            "type": "number",
+            "title": "Pct Of Month Sales",
+            "description": "Share of the month's sales, percent."
+          }
+        },
+        "type": "object",
+        "required": [
+          "month",
+          "sales_rank",
+          "product_category",
+          "sales",
+          "pct_of_month_sales"
+        ],
+        "title": "TopCategoryRow"
+      }
+    }
+  },
+  "tags": [
+    {
+      "name": "Sales",
+      "description": "Question 1: where sales come from and how they change."
+    },
+    {
+      "name": "Freight",
+      "description": "Question 2: freight burden and cross-state shipping."
+    },
+    {
+      "name": "Service",
+      "description": "Liveness and database checks."
+    }
+  ]
+}

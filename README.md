@@ -1,10 +1,10 @@
-# Olist retail analytics: source schema, ingestion, and analytical models
+# Olist retail analytics: source schema, ingestion, analytical models and API
 
 [![CI](https://github.com/Sankeerth-01/EAS-550-DMQL-Group-Project/actions/workflows/ci.yml/badge.svg)](https://github.com/Sankeerth-01/EAS-550-DMQL-Group-Project/actions/workflows/ci.yml)
 
 ## Project
 
-We model orders from Olist, a Brazilian online marketplace where independent sellers list products and customers buy them. This repository holds the normalized PostgreSQL source schema, a repeatable load of a documented 10,000-order subset, and a dbt star schema built on top of it, with tests, CI, analytical queries and a query-plan study. The model answers two kinds of question: sales by product category and month, and item price and freight charge by seller.
+We model orders from Olist, a Brazilian online marketplace where independent sellers list products and customers buy them. This repository holds the normalized PostgreSQL source schema, a repeatable load of a documented 10,000-order subset, a dbt star schema built on top of it with tests, CI, analytical queries and a query-plan study, and a FastAPI service that answers two domain questions from the star schema. The questions are: where does sales revenue come from and how is it changing, and how much does shipping add to the price and how much of it crosses state lines.
 
 ## Data source and terms
 
@@ -46,7 +46,7 @@ We load only the columns that appear in `schema.sql`. The design note explains w
 
 ## Requirements
 
-The Phase 1 commands were tested with Python 3.14.3 and PostgreSQL 18.7. The Phase 2 commands were tested with Python 3.13.18 and PostgreSQL 16.15, the versions CI also uses. The Python libraries are pinned in `requirements.txt`: pandas 3.1.1, SQLAlchemy 2.1.8, the psycopg 3.3.9 driver, dbt-core 1.12.7 with dbt-postgres 1.11.0, and SQLFluff 4.5.0. The commands below are for bash (macOS, Linux, WSL, or Git Bash) and need `psql`, `createdb` and `dropdb` on the PATH.
+The Phase 1 commands were tested with Python 3.14.3 and PostgreSQL 18.7. The Phase 2 and Phase 3 commands were tested with Python 3.13.18 and PostgreSQL 16.15, the versions CI also uses. The Python libraries are pinned in `requirements.txt`: pandas 3.1.1, SQLAlchemy 2.1.8, the psycopg 3.3.9 driver, dbt-core 1.12.7 with dbt-postgres 1.11.0, and SQLFluff 4.5.0, plus, through `app/requirements.txt`, FastAPI 0.165.1, uvicorn 0.55.0 and psycopg-pool 3.3.3, and for the tests pytest 9.2.0 and httpx2 2.17.1. The deployed service installs only `app/requirements.txt`. The commands below are for bash (macOS, Linux, WSL, or Git Bash) and need `psql`, `createdb` and `dropdb` on the PATH.
 
 ## Setup
 
@@ -208,12 +208,47 @@ psql "$DATABASE_URL" -f sql/performance_analysis.sql 2>&1 | tee docs/evidence/ph
 
 [docs/performance_note.md](docs/performance_note.md) interprets the plans. Summary: without the index the query scans all 333 fact pages (343 buffer hits); with it, a bitmap scan touches 153 heap pages (165 buffer hits), and the median of five warm-cache runs falls from 1.221 ms to 0.355 ms. Our output: [performance_run.txt](docs/evidence/phase2/performance_run.txt).
 
+## Schemas
+
+The pipeline uses two schemas in one PostgreSQL database.
+
+**Source schema** (`public`, created by `schema.sql`): five normalized tables in third normal form. `customers` (PK `customer_id`), `sellers` (PK `seller_id`) and `products` (PK `product_id`) are the parents; `orders` (PK `order_id`, FK `customer_id`, unique per order) and `order_items` (PK `order_id` + `order_item_id`, FKs to `orders`, `products` and `sellers`) are the children. `order_items` resolves the many-to-many relationships between orders, products and sellers. The [ERD](docs/erd.md) shows every column and constraint, and the [design note](docs/design_note.md) argues 3NF. ![Source schema ERD](docs/erd.png)
+
+**Analytical schema** (`analytics`, built by dbt): the fact table `fct_order_items` (one row per order item; measures `price`, `freight_value`, `item_total_value`) and the dimensions `dim_customers`, `dim_products`, `dim_sellers` and `dim_date`, plus five staging views. The [star schema page](docs/star_schema.md) has the join paths and how the counts reconcile with the source. ![Star schema](docs/star_schema.png)
+
+## Application
+
+The application is a FastAPI service in `app/`. It has four analytical `GET` endpoints, which answer two domain questions with PostgreSQL queries over the star schema, and two service checks. It has no endpoint that writes, nothing is cached or hard-coded, and every request runs SQL, so changing a parameter changes the rows. Interactive documentation is served at `/docs` (Swagger UI) and `/redoc`, and the OpenAPI description at `/openapi.json`. The [architecture page](docs/architecture.md) has the diagram, the request flow and the credentials; ![Architecture diagram](docs/architecture.png)
+
+| Endpoint | Parameters (validated) | Question it answers |
+|---|---|---|
+| `GET /sales/top-categories` | `month` (`YYYY-MM`, optional), `top_n` (1 to 10, default 3) | **1. Where does sales revenue come from?** Which categories lead each month, and what share of the month's sales do they take. Query Q1. |
+| `GET /sales/monthly-trend` | `seller_state` (one of 27 state codes, optional), `from_month`, `to_month` | **1. How is it changing?** Orders, sales, change from the previous calendar month and a three-month moving average. Query Q3. |
+| `GET /freight/by-seller-state` | `min_items` (1 to 10,000, default 30), `sort_by` (5 columns), `order` (`asc`, `desc`) | **2. How much does shipping add to the price?** Freight as a share of price and the share of items shipped to another state, by seller state. Query Q2. |
+| `GET /sellers/{seller_id}/monthly-sales` | `seller_id` (32 hex characters), `from_month`, `to_month` | **2, one seller.** Monthly items, sales and freight: the query studied in the performance note. Unknown seller: 404. |
+| `GET /health`, `GET /health/db` | none | Liveness without the database; a read from PostgreSQL as the API's role. |
+
+Sales are the item price, in Brazilian reais, of orders that were not canceled or unavailable; freight is reported separately. Invalid parameters return `422`, an empty result returns `200` with an empty list and a note, an unknown seller `404`, a database outage `503` and a query that exceeds its time limit `504`. Every error body is short JSON with a code and a request id; exception text, SQL and stack traces stay in the server log.
+
+## Database roles and security
+
+| Role | Rights | Used by |
+|---|---|---|
+| Loading user (the database owner) | Creates and changes the tables; runs ingestion, `dbt build` and `db/create_reader_role.sql` | Team members' machines only |
+| `analytics_reader` | `SELECT` on `fct_order_items`, `dim_customers`, `dim_products`, `dim_sellers` and `dim_date`; no other privilege on any object | The API |
+
+`analytics_reader` is created without superuser, create-database, create-role, replication or row-security-bypass rights. Server-side, its transactions are read-only by default, a statement is stopped after 5 seconds, an idle transaction after 10 seconds, and it may hold at most 10 connections. The source tables and the staging views are not readable by it. The application adds its own layers: a `READ ONLY` transaction and a statement timeout on every query, parameters sent separately from the SQL, a fixed table for the one sort column that cannot be a parameter, and a connection pool whose connections are tested before use.
+
+Connection strings and passwords exist only in environment variables, never in the repository: `.env` is ignored by Git and `.env.example` has names only. The connection uses TLS by default (`sslmode=require`), and the host serves the API over HTTPS. The loading credential is never given to the service.
+
 ## Design
 
 - [Entity-relationship diagram](docs/erd.md) of the source schema, also exported as [erd.png](docs/erd.png)
 - [Design note](docs/design_note.md): functional dependencies, the 3NF argument, decomposition decisions, and the constraints and exceptions. The same note as a PDF: [design_note.pdf](docs/design_note.pdf)
 - [Star schema](docs/star_schema.md): grain, measures, join paths, and how the models reconcile with the source, also exported as [star_schema.png](docs/star_schema.png)
 - [Performance note](docs/performance_note.md): the query-plan comparison
+- [Architecture](docs/architecture.md): the diagram, request flow, credentials and roles, also exported as [architecture.png](docs/architecture.png)
+- [Deployment](docs/deployment.md): creating the database and the service, cold starts, secrets and the local fallback
 - [AI usage](docs/AI_USAGE.md): which tools assisted which parts, and how the output was tested
 
 ## Reset
@@ -225,4 +260,4 @@ dropdb olist_source
 createdb olist_source
 ```
 
-On a hosted service, delete and recreate the database from its console.
+To remove the API's role as well, run `psql -d postgres -c "DROP ROLE analytics_reader"` after the database is dropped; roles belong to the server, not to one database. On a hosted service, delete and recreate the database from its console.

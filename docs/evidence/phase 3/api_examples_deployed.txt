@@ -1,0 +1,199 @@
+# Output of scripts/api_requests.txt against https://eas-550-dmql-group-project.onrender.com
+# The first line of each response is the HTTP status.
+
+# 1. Service checks
+
+$ curl -s "https://eas-550-dmql-group-project.onrender.com/health"
+HTTP 200
+{
+  "status": "ok"
+}
+
+$ curl -s "https://eas-550-dmql-group-project.onrender.com/health/db"
+HTTP 200
+{
+  "status": "ok",
+  "fact_rows": 11310,
+  "connected_as": "analytics_reader",
+  "can_modify_data": false
+}
+
+# 2. Question 1: where does sales revenue come from? One parameter changes the rows:
+#    top_n=1 returns the leader of the month, top_n=3 the top three.
+
+$ curl -s "https://eas-550-dmql-group-project.onrender.com/sales/top-categories?month=2017-11&top_n=3"
+HTTP 200
+{
+  "question": "Which product categories lead sales, and what share of the month do they take?",
+  "parameters": {"month": "2017-11", "top_n": 3},
+  "row_count": 3,
+  "note": null,
+  "data": [
+    {"month": "2017-11", "sales_rank": 1, "product_category": "cama_mesa_banho", "sales": 8959.51, "pct_of_month_sales": 9.9},
+    {"month": "2017-11", "sales_rank": 2, "product_category": "relogios_presentes", "sales": 7685.28, "pct_of_month_sales": 8.5},
+    {"month": "2017-11", "sales_rank": 3, "product_category": "esporte_lazer", "sales": 6595.4, "pct_of_month_sales": 7.3}
+  ]
+}
+
+$ curl -s "https://eas-550-dmql-group-project.onrender.com/sales/top-categories?month=2017-11&top_n=1"
+HTTP 200
+{
+  "question": "Which product categories lead sales, and what share of the month do they take?",
+  "parameters": {"month": "2017-11", "top_n": 1},
+  "row_count": 1,
+  "note": null,
+  "data": [
+    {"month": "2017-11", "sales_rank": 1, "product_category": "cama_mesa_banho", "sales": 8959.51, "pct_of_month_sales": 9.9}
+  ]
+}
+
+# 3. Question 1: monthly trend; the seller_state filter changes the figures.
+
+$ curl -s "https://eas-550-dmql-group-project.onrender.com/sales/monthly-trend?from_month=2017-09&to_month=2017-12"
+HTTP 200
+{
+  "question": "How did monthly orders and sales change from one calendar month to the next?",
+  "parameters": {"seller_state": null, "from_month": "2017-09", "to_month": "2017-12"},
+  "row_count": 4,
+  "note": null,
+  "data": [
+    {"month": "2017-09", "orders": 418, "items": 483, "sales": 71306.14, "avg_sales_per_order": 170.59, "pct_change_vs_previous_month": 20.3, "sales_3_month_moving_avg": 60648.48},
+    {"month": "2017-10", "orders": 450, "items": 521, "sales": 67304.97, "avg_sales_per_order": 149.57, "pct_change_vs_previous_month": -5.6, "sales_3_month_moving_avg": 65954.72},
+    {"month": "2017-11", "orders": 722, "items": 829, "sales": 90441.5, "avg_sales_per_order": 125.27, "pct_change_vs_previous_month": 34.4, "sales_3_month_moving_avg": 76350.87},
+    {"month": "2017-12", "orders": 548, "items": 605, "sales": 69873.08, "avg_sales_per_order": 127.51, "pct_change_vs_previous_month": -22.7, "sales_3_month_moving_avg": 75873.18}
+  ]
+}
+
+$ curl -s "https://eas-550-dmql-group-project.onrender.com/sales/monthly-trend?from_month=2017-09&to_month=2017-12&seller_state=RJ"
+HTTP 200
+{
+  "question": "How did monthly orders and sales change from one calendar month to the next?",
+  "parameters": {"seller_state": "RJ", "from_month": "2017-09", "to_month": "2017-12"},
+  "row_count": 4,
+  "note": null,
+  "data": [
+    {"month": "2017-09", "orders": 15, "items": 17, "sales": 2164.08, "avg_sales_per_order": 144.27, "pct_change_vs_previous_month": -27.4, "sales_3_month_moving_avg": 2408.83},
+    {"month": "2017-10", "orders": 16, "items": 17, "sales": 2726.37, "avg_sales_per_order": 170.4, "pct_change_vs_previous_month": 26.0, "sales_3_month_moving_avg": 2624.19},
+    {"month": "2017-11", "orders": 36, "items": 38, "sales": 6787.0, "avg_sales_per_order": 188.53, "pct_change_vs_previous_month": 148.9, "sales_3_month_moving_avg": 3892.48},
+    {"month": "2017-12", "orders": 38, "items": 40, "sales": 8990.12, "avg_sales_per_order": 236.58, "pct_change_vs_previous_month": 32.5, "sales_3_month_moving_avg": 6167.83}
+  ]
+}
+
+# 4. Question 2: freight burden by seller state; min_items and sort change the rows.
+
+$ curl -s "https://eas-550-dmql-group-project.onrender.com/freight/by-seller-state?min_items=500"
+HTTP 200
+{
+  "question": "How heavy is freight relative to price by seller state, and how much ships out of state?",
+  "parameters": {"min_items": 500, "sort_by": "freight_pct_of_price", "order": "desc"},
+  "row_count": 4,
+  "note": null,
+  "data": [
+    {"seller_state": "MG", "sellers": 144, "items": 888, "sales": 100249.98, "avg_freight_per_item": 25.28, "freight_pct_of_price": 22.4, "pct_items_shipped_out_of_state": 80.0},
+    {"seller_state": "SP", "sellers": 994, "items": 7968, "sales": 868246.0, "avg_freight_per_item": 18.41, "freight_pct_of_price": 16.9, "pct_items_shipped_out_of_state": 54.7},
+    {"seller_state": "PR", "sellers": 178, "items": 867, "sales": 125436.86, "avg_freight_per_item": 23.51, "freight_pct_of_price": 16.2, "pct_items_shipped_out_of_state": 90.9},
+    {"seller_state": "RJ", "sellers": 84, "items": 505, "sales": 88124.29, "avg_freight_per_item": 19.76, "freight_pct_of_price": 11.3, "pct_items_shipped_out_of_state": 80.2}
+  ]
+}
+
+$ curl -s "https://eas-550-dmql-group-project.onrender.com/freight/by-seller-state?min_items=500&sort_by=pct_items_shipped_out_of_state&order=desc"
+HTTP 200
+{
+  "question": "How heavy is freight relative to price by seller state, and how much ships out of state?",
+  "parameters": {"min_items": 500, "sort_by": "pct_items_shipped_out_of_state", "order": "desc"},
+  "row_count": 4,
+  "note": null,
+  "data": [
+    {"seller_state": "PR", "sellers": 178, "items": 867, "sales": 125436.86, "avg_freight_per_item": 23.51, "freight_pct_of_price": 16.2, "pct_items_shipped_out_of_state": 90.9},
+    {"seller_state": "RJ", "sellers": 84, "items": 505, "sales": 88124.29, "avg_freight_per_item": 19.76, "freight_pct_of_price": 11.3, "pct_items_shipped_out_of_state": 80.2},
+    {"seller_state": "MG", "sellers": 144, "items": 888, "sales": 100249.98, "avg_freight_per_item": 25.28, "freight_pct_of_price": 22.4, "pct_items_shipped_out_of_state": 80.0},
+    {"seller_state": "SP", "sellers": 994, "items": 7968, "sales": 868246.0, "avg_freight_per_item": 18.41, "freight_pct_of_price": 16.9, "pct_items_shipped_out_of_state": 54.7}
+  ]
+}
+
+# 5. Question 2: one seller (the busiest in the subset), monthly.
+
+$ curl -s "https://eas-550-dmql-group-project.onrender.com/sellers/6560211a19b47992c3666cc44a7e94c0/monthly-sales?from_month=2017-01&to_month=2017-06"
+HTTP 200
+{
+  "question": "What are this seller's monthly sales and freight?",
+  "parameters": {"from_month": "2017-01", "to_month": "2017-06"},
+  "row_count": 4,
+  "note": null,
+  "seller": {"seller_id": "6560211a19b47992c3666cc44a7e94c0", "seller_city": "sao paulo", "seller_state": "SP"},
+  "data": [
+    {"month": "2017-02", "items": 2, "sales": 98.0, "freight": 33.69},
+    {"month": "2017-03", "items": 5, "sales": 395.0, "freight": 69.35},
+    {"month": "2017-05", "items": 3, "sales": 145.99, "freight": 24.28},
+    {"month": "2017-06", "items": 6, "sales": 560.0, "freight": 74.57}
+  ]
+}
+
+# 6. Empty results are not errors: HTTP 200, an empty list and a note.
+
+$ curl -s "https://eas-550-dmql-group-project.onrender.com/sales/top-categories?month=2030-01"
+HTTP 200
+{
+  "question": "Which product categories lead sales, and what share of the month do they take?",
+  "parameters": {"month": "2030-01", "top_n": 3},
+  "row_count": 0,
+  "note": "No sales matched these parameters.",
+  "data": []
+}
+
+$ curl -s "https://eas-550-dmql-group-project.onrender.com/freight/by-seller-state?min_items=10000"
+HTTP 200
+{
+  "question": "How heavy is freight relative to price by seller state, and how much ships out of state?",
+  "parameters": {"min_items": 10000, "sort_by": "freight_pct_of_price", "order": "desc"},
+  "row_count": 0,
+  "note": "No seller state has that many items. Lower min_items.",
+  "data": []
+}
+
+# 7. Errors: invalid parameter (422) and unknown seller (404).
+
+$ curl -s "https://eas-550-dmql-group-project.onrender.com/sales/top-categories?top_n=99"
+HTTP 422
+{
+  "error": "invalid_parameters",
+  "message": "One or more parameters are invalid.",
+  "request_id": "33b2036ecf69",
+  "details": [{"parameter": "top_n", "message": "Input should be less than or equal to 10"}]
+}
+
+$ curl -s "https://eas-550-dmql-group-project.onrender.com/sales/monthly-trend?seller_state=XX&from_month=2017-13"
+HTTP 422
+{
+  "error": "invalid_parameters",
+  "message": "One or more parameters are invalid.",
+  "request_id": "3a93e36ec2f1",
+  "details": [{"parameter": "seller_state", "message": "Input should be 'AC', 'AL', 'AM', 'AP', 'BA', 'CE', 'DF', 'ES', 'GO', 'MA', 'MG', 'MS', 'MT', 'PA', 'PB', 'PE', 'PI', 'PR', 'RJ', 'RN', 'RO', 'RR', 'RS', 'SC', 'SE', 'SP' or 'TO'"}, {"parameter": "from_month", "message": "String should match pattern '^(19|20)\\d{2}-(0[1-9]|1[0-2])$'"}]
+}
+
+$ curl -s "https://eas-550-dmql-group-project.onrender.com/sales/monthly-trend?from_month=2018-06&to_month=2017-01"
+HTTP 422
+{
+  "error": "invalid_parameters",
+  "message": "One or more parameters are invalid.",
+  "request_id": "c1847b160938",
+  "details": [{"parameter": "to_month", "message": "to_month must not be earlier than from_month."}]
+}
+
+$ curl -s "https://eas-550-dmql-group-project.onrender.com/sellers/00000000000000000000000000000000/monthly-sales"
+HTTP 404
+{
+  "error": "not_found",
+  "message": "No seller has this id.",
+  "request_id": "dbd4b08a257f"
+}
+
+$ curl -s "https://eas-550-dmql-group-project.onrender.com/sellers/not-an-id/monthly-sales"
+HTTP 422
+{
+  "error": "invalid_parameters",
+  "message": "One or more parameters are invalid.",
+  "request_id": "84b3439be442",
+  "details": [{"parameter": "seller_id", "message": "String should match pattern '^[0-9a-f]{32}$'"}]
+}
+

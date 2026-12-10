@@ -1,6 +1,7 @@
 # Olist retail analytics: source schema, ingestion, analytical models and API
 
 [![CI](https://github.com/Sankeerth-01/EAS-550-DMQL-Group-Project/actions/workflows/ci.yml/badge.svg)](https://github.com/Sankeerth-01/EAS-550-DMQL-Group-Project/actions/workflows/ci.yml)
+[![App tests](https://github.com/Sankeerth-01/EAS-550-DMQL-Group-Project/actions/workflows/app-tests.yml/badge.svg)](https://github.com/Sankeerth-01/EAS-550-DMQL-Group-Project/actions/workflows/app-tests.yml)
 
 ## Project
 
@@ -182,6 +183,8 @@ The workflow uses no secrets and connects only to its own service container, so 
 
 To run the same lint locally: `sqlfluff lint sql/`.
 
+A second workflow, [`.github/workflows/app-tests.yml`](.github/workflows/app-tests.yml), runs on the same triggers. In its own throwaway PostgreSQL it builds the models from the fixture, creates the read-only role with a one-time password, runs the API tests, and starts the service the way the host does (`--host 0.0.0.0 --port $PORT`) to call it with `curl`.
+
 ## Analytical queries
 
 [sql/analytical_queries.sql](sql/analytical_queries.sql) holds three queries over the star schema. Run them after `dbt build`:
@@ -230,6 +233,54 @@ The application is a FastAPI service in `app/`. It has four analytical `GET` end
 
 Sales are the item price, in Brazilian reais, of orders that were not canceled or unavailable; freight is reported separately. Invalid parameters return `422`, an empty result returns `200` with an empty list and a note, an unknown seller `404`, a database outage `503` and a query that exceeds its time limit `504`. Every error body is short JSON with a code and a request id; exception text, SQL and stack traces stay in the server log.
 
+## Run the API locally
+
+After the Run and Analytical model sections, with the loading variables from `.env` exported, create the read-only role the API uses and give it a password. The password stays in the environment; it is never written to a file.
+
+```bash
+export READER_PASSWORD="$(python -c 'import secrets; print(secrets.token_urlsafe(24))')"
+psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/create_reader_role.sql
+echo "$READER_PASSWORD"
+```
+
+Add the API's settings to `.env`, using the printed password, and export them. A local server without TLS needs `DB_SSLMODE=disable`; the default is `require`.
+
+```bash
+APP_DATABASE_URL="postgresql://analytics_reader:PASSWORD@localhost:5432/olist_source"
+DB_SSLMODE=disable
+```
+
+```bash
+set -a; source .env; set +a
+uvicorn app.main:app --reload
+```
+
+Open <http://127.0.0.1:8000/docs>. On a host, the start command is `uvicorn app.main:app --host 0.0.0.0 --port $PORT`, which binds to every network interface and the port the host assigns. `dbt build` replaces its tables and so removes their grants: after every `dbt build`, run `db/create_reader_role.sql` again.
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `APP_DATABASE_URL` | none, required | Connection string of the read-only role. The service refuses to start if it is missing or equal to `DATABASE_URL`. |
+| `DB_SSLMODE` | `require` | libpq SSL mode: `disable`, `allow`, `prefer`, `require`, `verify-ca` or `verify-full`. |
+| `STATEMENT_TIMEOUT_MS` | 5000 | Time limit of each query. |
+| `DB_POOL_MIN`, `DB_POOL_MAX` | 1, 5 | Connection pool size. |
+| `DB_POOL_TIMEOUT_S`, `DB_CONNECT_TIMEOUT_S` | 10, 10 | How long a request waits for a connection, and how long one connection attempt may take. |
+
+## Test the API
+
+```bash
+REQUIRE_DB_TESTS=1 python -m pytest -q
+```
+
+This needs `DATABASE_URL` (the loading user, used only to compute expected values) and `APP_DATABASE_URL` (the API's role) in the environment, and a database where `dbt build` has run. Expected: `86 passed`, on the full subset and on the CI fixture. The tests cover:
+
+- **Validation.** Twenty-two bad requests, including injection attempts, get `422` naming the parameter; nothing reaches the database.
+- **Results.** The three parameterized endpoints return exactly what the saved queries Q1, Q2 and Q3 in `sql/analytical_queries.sql` return, and totals reconcile with the source tables in `public`.
+- **Parameters change results.** `top_n`, `month`, `seller_state`, `min_items`, `sort_by`, `order` and the month window each change the rows as expected; empty results return `200` with a note, and an unknown seller `404`.
+- **Role and binding.** `analytics_reader` is not a superuser, has `SELECT` and nothing else on the five tables, cannot read the source tables or the staging views, and cannot write even after turning read-only off for its session. A value that looks like SQL is treated as data. A long query is stopped by the time limit.
+- **Errors and configuration.** Timeouts, outages and unexpected exceptions return generic JSON with no host, password or stack trace; missing or invalid settings stop the service at startup without repeating the value.
+
+Output of our run on the full subset: [pytest_output.txt](docs/evidence/phase3/pytest_output.txt). TLS is checked outside CI, because the CI database has none: [tls_check.txt](docs/evidence/phase3/tls_check.txt) shows the API connecting with TLS, and refused when the server would only accept an unencrypted connection.
+
 ## API examples and screenshots
 
 With the server running locally, the script sends the requests in [scripts/api_requests.txt](scripts/api_requests.txt) and prints each response:
@@ -256,6 +307,15 @@ bash scripts/capture_api_examples.sh "$BASE"
 `analytics_reader` is created without superuser, create-database, create-role, replication or row-security-bypass rights. Server-side, its transactions are read-only by default, a statement is stopped after 5 seconds, an idle transaction after 10 seconds, and it may hold at most 10 connections. The source tables and the staging views are not readable by it. The application adds its own layers: a `READ ONLY` transaction and a statement timeout on every query, parameters sent separately from the SQL, a fixed table for the one sort column that cannot be a parameter, and a connection pool whose connections are tested before use.
 
 Connection strings and passwords exist only in environment variables, never in the repository: `.env` is ignored by Git and `.env.example` has names only. The connection uses TLS by default (`sslmode=require`), and the host serves the API over HTTPS. The loading credential is never given to the service.
+
+## Limitations
+
+- **Data.** The API sees a sample of about 10% of the orders, from one marketplace and two years, with orders and items only: no payments, reviews or costs, so it says nothing about profit. Category names are in Portuguese as in the source. A state is the seller's or the buyer's registered state, so cross-state shipping is a proxy for distance.
+- **Definitions.** Sales exclude canceled and unavailable orders. With `seller_state`, an order is counted if any of its items comes from a seller in that state, so orders with sellers in several states count in each.
+- **Service.** There is no authentication, rate limiting or caching, and results are not paginated, which suits these small result sets and a demonstration, not production. Free tiers stop idle services and can restart them at any time, and a free database suspends when idle; the first request after a pause is slow.
+- **Transport security.** `sslmode=require` encrypts the database connection but does not check the server's certificate, so it does not protect against a server that pretends to be the database. A stricter mode such as `verify-full` can be set through `DB_SSLMODE` when the host trusts the server's certificate authority; we did not test it.
+- **Operations.** `dbt build` removes the read-only role's grants until `db/create_reader_role.sql` is run again. The hosted database holds a snapshot loaded by hand; nothing refreshes it.
+- **Tests.** CI cannot test TLS, because its database has none; TLS is checked by hand against a local server.
 
 ## Design
 

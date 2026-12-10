@@ -230,6 +230,22 @@ The application is a FastAPI service in `app/`. It has four analytical `GET` end
 
 Sales are the item price, in Brazilian reais, of orders that were not canceled or unavailable; freight is reported separately. Invalid parameters return `422`, an empty result returns `200` with an empty list and a note, an unknown seller `404`, a database outage `503` and a query that exceeds its time limit `504`. Every error body is short JSON with a code and a request id; exception text, SQL and stack traces stay in the server log.
 
+## API examples and screenshots
+
+With the server running locally, the script sends the requests in [scripts/api_requests.txt](scripts/api_requests.txt) and prints each response:
+
+```bash
+BASE=http://127.0.0.1:8000
+curl -s "$BASE/sales/top-categories?month=2017-11&top_n=3"
+curl -s "$BASE/freight/by-seller-state?min_items=500&sort_by=pct_items_shipped_out_of_state"
+curl -s "$BASE/sellers/6560211a19b47992c3666cc44a7e94c0/monthly-sales?from_month=2017-01&to_month=2017-06"
+bash scripts/capture_api_examples.sh "$BASE"
+```
+
+- [api_examples.txt](docs/evidence/phase3/api_examples.txt): 16 requests and their responses from a local run on the full subset, including pairs that differ in one parameter, empty results and error cases.
+- [openapi.json](docs/evidence/phase3/openapi.json): the OpenAPI description the documentation page is built from.
+- Screenshots of the documentation page from a local run: ![Swagger UI overview](docs/screenshots/swagger_overview.png) ![A request executed in Swagger UI](docs/screenshots/swagger_try_it_out.png)
+
 ## Database roles and security
 
 | Role | Rights | Used by |

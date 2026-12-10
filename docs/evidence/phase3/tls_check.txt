@@ -1,0 +1,28 @@
+# TLS check. Run against a local PostgreSQL 16.15 that has TLS enabled.
+# The API's role analytics_reader is made to refuse unencrypted connections with this line
+# at the top of pg_hba.conf (removed again afterwards):
+#   hostnossl all analytics_reader 127.0.0.1/32 reject
+#
+# "probe" below is a short local script, not part of the repository. It starts the API in
+# the same process (as `uvicorn app.main:app` would), calls /health/db, and, while the API's
+# connections are open, reads pg_stat_ssl as the database superuser.
+
+$ psql -c 'SHOW ssl'   (as the database superuser)
+on
+
+# 1. Default settings (DB_SSLMODE not set): TLS is required, and the API works.
+$ probe
+DB_SSLMODE in effect: require
+GET /health/db -> 200 {'status': 'ok', 'fact_rows': 11310, 'connected_as': 'analytics_reader', 'can_modify_data': False}
+     usename      | ssl | version |         cipher         
+------------------+-----+---------+------------------------
+ analytics_reader | t   | TLSv1.3 | TLS_AES_256_GCM_SHA384
+ analytics_reader | t   | TLSv1.3 | TLS_AES_256_GCM_SHA384
+
+# 2. DB_SSLMODE=disable: the server refuses the unencrypted connection. The client gets a
+#    generic 503; the reason is only in the server log (first line shown).
+$ DB_SSLMODE=disable probe
+DB_SSLMODE in effect: disable
+GET /health/db -> 503 {"error":"database_unavailable","message":"The database is not available. Try again shortly.","request_id":"4ac5f263a982"}
+server log:
+WARNING psycopg.pool error connecting in 'olist-api': connection failed: connection to server at "127.0.0.1", port 5432 failed: FATAL:  pg_hba.conf rejects connection for host "127.0.0.1", user "analytics_reader", database "olist_app", no encryption

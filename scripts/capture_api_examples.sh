@@ -10,7 +10,16 @@
 set -u
 BASE="${1:?usage: capture_api_examples.sh BASE_URL}"
 BASE="${BASE%/}"
-PY="$(command -v python3 || command -v python)"
+# Pick a Python that really runs. On Windows, "python3" can be a Microsoft Store stub
+# that exists but does nothing, so each candidate is tried before it is used.
+PY=""
+for candidate in python3 python py; do
+  if command -v "$candidate" > /dev/null 2>&1 && "$candidate" -c "import sys" > /dev/null 2>&1; then
+    PY="$candidate"
+    break
+  fi
+done
+[ -n "$PY" ] || { echo "No working Python found." >&2; exit 1; }
 HERE="$(cd "$(dirname "$0")" && pwd)"
 
 echo "# Output of scripts/api_requests.txt against $BASE"
@@ -48,6 +57,7 @@ print("\n".join(out))
 
 prev=""
 while IFS= read -r line; do
+  line="${line%$'\r'}"   # tolerate Windows line endings
   case "$line" in
     "# Requests used"*) ;;
     "#"*) [ -z "$prev" ] && echo; echo "$line"; prev=c ;;

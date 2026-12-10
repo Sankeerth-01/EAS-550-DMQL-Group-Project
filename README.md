@@ -281,12 +281,18 @@ This needs `DATABASE_URL` (the loading user, used only to compute expected value
 
 Output of our run on the full subset: [pytest_output.txt](docs/evidence/phase3/pytest_output.txt). TLS is checked outside CI, because the CI database has none: [tls_check.txt](docs/evidence/phase3/tls_check.txt) shows the API connecting with TLS, and refused when the server would only accept an unencrypted connection.
 
+## Deployed service
+
+Service URL: <https://eas-550-dmql-group-project.onrender.com> (interactive documentation at `/docs`).
+
+The service runs on a Render Free web service and reads from a hosted PostgreSQL (Neon) as the read-only role. A free web service stops after 15 minutes without requests and takes about a minute to start again, so the first request after a pause is slow; `/health` answers without touching the database, and the database wakes on the next connection. Open `/health` and then `/health/db` to warm the service before using it. [docs/deployment.md](docs/deployment.md) has the steps to create the database and the service, the cold-start details, and the way to reproduce everything locally if the host is unavailable.
+
 ## API examples and screenshots
 
-With the server running locally, the script sends the requests in [scripts/api_requests.txt](scripts/api_requests.txt) and prints each response:
+Replace the address to repeat them on the deployed service; the script sends the requests in [scripts/api_requests.txt](scripts/api_requests.txt):
 
 ```bash
-BASE=http://127.0.0.1:8000
+BASE=https://eas-550-dmql-group-project.onrender.com
 curl -s "$BASE/sales/top-categories?month=2017-11&top_n=3"
 curl -s "$BASE/freight/by-seller-state?min_items=500&sort_by=pct_items_shipped_out_of_state"
 curl -s "$BASE/sellers/6560211a19b47992c3666cc44a7e94c0/monthly-sales?from_month=2017-01&to_month=2017-06"
@@ -296,6 +302,16 @@ bash scripts/capture_api_examples.sh "$BASE"
 - [api_examples.txt](docs/evidence/phase3/api_examples.txt): 16 requests and their responses from a local run on the full subset, including pairs that differ in one parameter, empty results and error cases.
 - [openapi.json](docs/evidence/phase3/openapi.json): the OpenAPI description the documentation page is built from.
 - Screenshots of the documentation page from a local run: ![Swagger UI overview](docs/screenshots/swagger_overview.png) ![A request executed in Swagger UI](docs/screenshots/swagger_try_it_out.png)
+- [api_examples_deployed.txt](docs/evidence/phase3/api_examples_deployed.txt): the same requests against the deployed service.
+- Screenshots of the deployed documentation page: ![Deployed documentation page](docs/screenshots/deployed_docs.png) ![A request executed on the deployed service](docs/screenshots/deployed_try_it_out.png)
+
+## Findings
+
+Both answers come from the API, on the 10,000-order subset (about a tenth of the orders, October 2016 to October 2018). They describe this sample; they do not show cause.
+
+**1. Where does sales revenue come from, and how is it changing?** No category dominates, and the leader changes. In the 21 months with sales, 11 different categories lead a month; `beleza_saude` (health and beauty) leads most often, in 5 months, and the leader takes between 9.7% and 27.1% of a month's sales (`/sales/top-categories?top_n=1`). Orders grew from 92 in January 2017 to 722 in November 2017, when sales rose 34.4% on October, fell back 22.7% in December, and stayed between 610 and 742 orders a month from January to August 2018 (`/sales/monthly-trend`). Sellers in Rio de Janeiro followed the same seasonal rise at a much smaller scale: their sales grew 148.9% in November 2017 (`/sales/monthly-trend?seller_state=RJ`).
+
+**2. How much does shipping add to the price, and how much of it crosses state lines?** Across the 11,242 counted items, freight adds 16.7% to the item price, and 64.0% of items are shipped to a buyer in another state. São Paulo sellers carry most of the volume (7,968 items), ship 54.7% of it out of state and add 16.9% freight. Among states with at least 30 items, Maranhão (34.5%) and Espírito Santo (27.9%) have the heaviest freight burden and ship almost everything out of state (95.6% and 100%), while Bahia has the lightest at 6.5% (`/freight/by-seller-state`). The out-of-state share alone does not explain the burden: Bahia ships 90.0% of its items out of state and still has the lowest freight share.
 
 ## Database roles and security
 
@@ -314,7 +330,7 @@ Connection strings and passwords exist only in environment variables, never in t
 - **Definitions.** Sales exclude canceled and unavailable orders. With `seller_state`, an order is counted if any of its items comes from a seller in that state, so orders with sellers in several states count in each.
 - **Service.** There is no authentication, rate limiting or caching, and results are not paginated, which suits these small result sets and a demonstration, not production. Free tiers stop idle services and can restart them at any time, and a free database suspends when idle; the first request after a pause is slow.
 - **Transport security.** `sslmode=require` encrypts the database connection but does not check the server's certificate, so it does not protect against a server that pretends to be the database. A stricter mode such as `verify-full` can be set through `DB_SSLMODE` when the host trusts the server's certificate authority; we did not test it.
-- **Operations.** `dbt build` removes the read-only role's grants until `db/create_reader_role.sql` is run again. The hosted database holds a snapshot loaded by hand; nothing refreshes it.
+- **Operations.** `dbt build` removes the read-only role's grants until `db/create_reader_role.sql` is run again. The hosted database holds a snapshot loaded by hand; nothing refreshes it.The hosted database uses about 46 MB, under the planned 300 MB.
 - **Tests.** CI cannot test TLS, because its database has none; TLS is checked by hand against a local server.
 
 ## Design
@@ -325,6 +341,7 @@ Connection strings and passwords exist only in environment variables, never in t
 - [Performance note](docs/performance_note.md): the query-plan comparison
 - [Architecture](docs/architecture.md): the diagram, request flow, credentials and roles, also exported as [architecture.png](docs/architecture.png)
 - [Deployment](docs/deployment.md): creating the database and the service, cold starts, secrets and the local fallback
+- [Contributions](docs/contributions.md): who built what, with the issues and reviews
 - [AI usage](docs/AI_USAGE.md): which tools assisted which parts, and how the output was tested
 
 ## Reset

@@ -58,9 +58,9 @@ psql "$APP_DATABASE_URL" -Atc "SELECT COUNT(*) FROM public.orders"
 
 ## 2. Create the web service on Render
 
-The repository owner connects Render to the repository.
+Any team member can create the service. Because the repository is public, Render can deploy it from its URL without a GitHub connection.
 
-1. Sign in to Render with GitHub and allow it to read the repository.
+1. 1. Sign in to Render. For a public repository, choose **Public Git Repository** and paste the repository URL. For a private repository, sign in with GitHub and allow Render to read it.
 2. **New**, **Web Service**, choose the repository, and set:
 
 | Setting | Value |
